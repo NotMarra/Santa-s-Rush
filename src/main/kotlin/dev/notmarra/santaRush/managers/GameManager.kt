@@ -1,33 +1,39 @@
 package dev.notmarra.santaRush.managers
 
 import dev.notmarra.santaRush.SantaRush
+import dev.notmarra.santaRush.enums.Status
+import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.models.InGameProfile
+import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.function.Consumer
 
 class GameManager(private val plugin: SantaRush) {
-    var cache: ConcurrentHashMap<UUID, InGameProfile> = ConcurrentHashMap()
+    var players: ConcurrentHashMap<UUID, InGameProfile> = ConcurrentHashMap()
         private set
-
-    init {
-        // TODO do stuff in init
-    }
+    var status: Status = Status.STARTING
+    val maxPlayers: Int = Bukkit.getMaxPlayers()
+    val spectators: Int
+        get() = players.values.count { it.team == Teams.SPECTATOR }
+    var timeToStart: Int = 60
+    val timeToStartFull: Int = 10
 
     fun add(player: Player) {
-        cache.putIfAbsent(player.uniqueId, InGameProfile(player.uniqueId, player.name))
 
+        players.putIfAbsent(player.uniqueId, InGameProfile(player.uniqueId, player.name, if(status == Status.WAITING) Teams.PLAYER else Teams.SPECTATOR))
         plugin.log.debug("${player.name} added to cache")
     }
 
     fun remove(player: Player) {
-        cache.remove(player.uniqueId)
+        players.remove(player.uniqueId)
 
         plugin.log.debug("${player.name} removed from cache")
     }
 
     fun get(player: Player): InGameProfile? {
-        return cache[player.uniqueId]
+        return players[player.uniqueId]
     }
 
     fun save(player: Player) {
@@ -35,6 +41,40 @@ class GameManager(private val plugin: SantaRush) {
         this.remove(player)
 
         plugin.log.debug("${player.name} saved into db and removed")
+    }
+
+    fun changeTeam(player: Player, team: Teams) {
+        players[player.uniqueId] = InGameProfile(player.uniqueId, player.name, team)
+    }
+
+    fun run() {
+        status = Status.WAITING
+        runWaitingPhase()
+    }
+
+    private fun checkPlayersCount() = players.values.count { it.team == Teams.PLAYER } >= 2
+
+    private fun checkFullServer() {
+        if (Bukkit.getOnlinePlayers().size == maxPlayers && timeToStart > timeToStartFull) {
+            timeToStart = timeToStartFull
+        }
+    }
+
+    private fun runWaitingPhase() {
+        plugin.server.globalRegionScheduler.runAtFixedRate(plugin, { task ->
+            if (timeToStart > 0 && checkPlayersCount()) timeToStart--
+            if (timeToStart == 0) {
+                task.cancel()
+                status = Status.IN_GAME
+                runInGamePhase()
+                return@runAtFixedRate
+            }
+            checkFullServer()
+        }, 1L, 20L)
+    }
+
+    private fun runInGamePhase() {
+
     }
 
 }

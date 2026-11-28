@@ -2,7 +2,7 @@ package dev.notmarra.santaRush.utils
 
 import dev.notmarra.santaRush.SantaRush
 
-class SantasLogger(private val plugin: SantaRush) {
+class SantaLogger(private val plugin: SantaRush) {
     fun info(message: String?) {
         plugin.logger.info(message)
     }
