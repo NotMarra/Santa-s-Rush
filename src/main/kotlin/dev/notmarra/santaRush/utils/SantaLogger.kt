@@ -16,6 +16,8 @@ class SantaLogger(private val plugin: SantaRush) {
     }
 
     fun debug(message: String?) {
-        plugin.logger.warning("[DEBUG] $message")
+        if(plugin.configManager.config.debug) {
+            plugin.logger.warning("[DEBUG] $message")
+        }
     }
 }

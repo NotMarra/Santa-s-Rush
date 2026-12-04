@@ -8,9 +8,9 @@ import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.function.Consumer
 
 class GameManager(private val plugin: SantaRush) {
+    private val config = plugin.configManager.config
     var players: ConcurrentHashMap<UUID, InGameProfile> = ConcurrentHashMap()
         private set
     var status: Status = Status.STARTING
@@ -44,7 +44,7 @@ class GameManager(private val plugin: SantaRush) {
     }
 
     fun changeTeam(player: Player, team: Teams) {
-        players[player.uniqueId] = InGameProfile(player.uniqueId, player.name, team)
+        players[player.uniqueId]?.team = team
     }
 
     fun run() {
@@ -74,7 +74,22 @@ class GameManager(private val plugin: SantaRush) {
     }
 
     private fun runInGamePhase() {
+        teleportPlayersToArena()
+    }
 
+    private fun teleportPlayersToArena() {
+        players.keys.forEach { uuid ->
+            teleportToRandomSpawn(uuid)
+        }
+    }
+
+    private fun teleportToRandomSpawn(uuid: UUID) {
+        if (!players.containsKey(uuid)) return
+        val player = Bukkit.getPlayer(uuid) ?: return
+        val arenaWorld = Bukkit.getServer().getWorld(config.world) ?: return
+        val position = config.spawnPoints.randomOrNull() ?: return
+
+        player.teleport(position.toLocation(arenaWorld))
     }
 
 }
