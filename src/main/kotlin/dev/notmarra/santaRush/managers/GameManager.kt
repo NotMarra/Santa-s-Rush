@@ -6,7 +6,6 @@ import dev.notmarra.santaRush.enums.Status
 import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.models.InGameProfile
 import org.bukkit.Bukkit
-import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -15,7 +14,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 const val giftTexture = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWM4NmUzNjFlN2EzMzE5YzQyMGExNTg5MDNkZWRkY2E0YmEyYmNhMjU4NWM1YWVlYzQwYzgxOTVjNGJhOGEyMyJ9fX0="
-
 
 class GameManager(private val plugin: SantaRush) {
     private val config = plugin.configManager.config
