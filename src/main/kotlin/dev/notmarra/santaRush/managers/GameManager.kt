@@ -1,13 +1,21 @@
 package dev.notmarra.santaRush.managers
 
+import com.destroystokyo.paper.profile.ProfileProperty
 import dev.notmarra.santaRush.SantaRush
 import dev.notmarra.santaRush.enums.Status
 import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.models.InGameProfile
 import org.bukkit.Bukkit
+import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.SkullMeta
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+const val giftTexture = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWM4NmUzNjFlN2EzMzE5YzQyMGExNTg5MDNkZWRkY2E0YmEyYmNhMjU4NWM1YWVlYzQwYzgxOTVjNGJhOGEyMyJ9fX0="
+
 
 class GameManager(private val plugin: SantaRush) {
     private val config = plugin.configManager.config
@@ -41,6 +49,14 @@ class GameManager(private val plugin: SantaRush) {
         this.remove(player)
 
         plugin.log.debug("${player.name} saved into db and removed")
+    }
+
+    fun changeTeam(player: Player) {
+        if(players[player.uniqueId]?.team == Teams.SPECTATOR) {
+            changeTeam(player, Teams.PLAYER)
+        } else {
+            changeTeam(player, Teams.SPECTATOR)
+        }
     }
 
     fun changeTeam(player: Player, team: Teams) {
@@ -92,4 +108,17 @@ class GameManager(private val plugin: SantaRush) {
         player.teleport(position.toLocation(arenaWorld))
     }
 
+    private fun spawnGift() {
+        val arenaWorld = Bukkit.getServer().getWorld(config.world) ?: return
+        val position = config.giftsSpawn.randomOrNull() ?: return
+        val location = position.toLocation(arenaWorld)
+        val giftItem = ItemStack(Material.PLAYER_HEAD)
+        giftItem.editMeta(SkullMeta::class.java) { meta ->
+            val profile = Bukkit.createProfile(UUID.randomUUID(), null)
+            profile.setProperty(ProfileProperty("textures", giftTexture))
+            meta.playerProfile = profile
+        }
+        val dropped = arenaWorld.dropItem(location, giftItem)
+        plugin.log.debug("${dropped.name} dropped at location ${dropped.location}")
+    }
 }
