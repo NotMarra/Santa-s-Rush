@@ -75,7 +75,7 @@ class EffectManager(private val plugin: SantaRush) {
         for (loc in points) {
             val w = loc.world ?: continue
             val text = w.spawn(loc.clone().add(0.0, 2.3, 0.0), TextDisplay::class.java) { d ->
-                d.text(Msg.parse("<gradient:#ff4d4d:#2ecc71><bold>❄ Doručovací bod ❄</bold></gradient>\n<gray>Sem odnes dárky"))
+                d.text(Msg.parse("<gradient:#ee4c3c:#e1254d:#2ecc71><bold>❄ Doručovací bod ❄</bold></gradient>\n<#A08A8A>Sem odnes dárky"))
                 d.billboard = Display.Billboard.CENTER
                 d.isShadowed = true
                 d.backgroundColor = Color.fromARGB(0, 0, 0, 0)

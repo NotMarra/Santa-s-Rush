@@ -72,9 +72,9 @@ class GrinchManager(private val plugin: SantaRush) {
     fun statusLine(): String {
         val g = grinch
         return when {
-            !config.grinch.enabled -> "<dark_gray>vypnutý"
+            !config.grinch.enabled -> "<#A08A8A>vypnutý"
             g != null && !g.isDead -> "<green>${(g.health / config.grinch.health * 100).toInt().coerceIn(0, 100)}% HP"
-            else -> "<red>zpět za ${respawnIn}s"
+            else -> "<#e1254d>zpět za ${respawnIn}s"
         }
     }
 
@@ -120,7 +120,7 @@ class GrinchManager(private val plugin: SantaRush) {
         for (p in targets) {
             val d = p.location.distance(g.location)
             if (d <= 12.0) {
-                p.sendActionBar(Msg.parse("<red><bold>⚠ Grinch je blízko! <gray>(${d.toInt()} m)"))
+                p.sendActionBar(Msg.parse("<#e1254d><bold>⚠ Grinch je blízko! <#A08A8A>(${d.toInt()} m)"))
                 p.playSound(p.location, Sound.ENTITY_ZOMBIE_VILLAGER_AMBIENT, 0.6f, 0.6f)
             }
         }
@@ -128,12 +128,12 @@ class GrinchManager(private val plugin: SantaRush) {
 
     private fun updateBar(g: Zombie?) {
         if (g != null) {
-            bar.name(Msg.parse("<green><bold>GRINCH</bold> <gray>- <white>${g.health.toInt()} HP"))
+            bar.name(Msg.parse("<green><bold>GRINCH</bold> <#A08A8A>- <white>${g.health.toInt()} HP"))
             bar.progress((g.health / config.grinch.health).toFloat().coerceIn(0f, 1f))
             bar.color(BossBar.Color.GREEN)
         } else {
             val total = config.grinch.respawnSeconds.coerceAtLeast(1)
-            bar.name(Msg.parse("<red>Grinch se vrátí za <white>${respawnIn}s"))
+            bar.name(Msg.parse("<#e1254d>Grinch se vrátí za <white>${respawnIn}s"))
             bar.progress((1f - respawnIn.toFloat() / total).coerceIn(0f, 1f))
             bar.color(BossBar.Color.RED)
         }
@@ -180,7 +180,7 @@ class GrinchManager(private val plugin: SantaRush) {
             }
         }
         lastDamager = null
-        Bukkit.broadcast(Msg.prefixed("<green><bold>Grinch</bold> <gray>se objevil na mapě! <red>Zastav ho sněhovými koulemi!"))
+        Bukkit.broadcast(Msg.prefixed("<green><bold>Grinch</bold> <#A08A8A>se objevil na mapě! <#e1254d>Zastav ho sněhovými koulemi!"))
         Bukkit.getOnlinePlayers().forEach { it.playSound(it.location, Sound.ENTITY_RAVAGER_ROAR, 0.8f, 0.8f) }
         plugin.log.debug("Grinch spawned at $loc")
     }

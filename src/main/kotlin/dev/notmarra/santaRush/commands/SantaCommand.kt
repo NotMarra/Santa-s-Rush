@@ -22,7 +22,7 @@ class SantaCommand(private val plugin: SantaRush) : Command(
             "top" -> top(sender, args.getOrNull(1) ?: "wins")
             "spectate" -> spectate(sender)
             "forcestart" -> admin(sender) {
-                if (plugin.gameManager.status != Status.WAITING) reply(sender, "<red>Hru lze spustit jen v lobby.")
+                if (plugin.gameManager.status != Status.WAITING) reply(sender, "<#e1254d>Hru lze spustit jen v lobby.")
                 else { plugin.gameManager.startGame(); reply(sender, "<green>Hra spuštěna.") }
             }
             "forcestop" -> admin(sender) {
@@ -31,10 +31,10 @@ class SantaCommand(private val plugin: SantaRush) : Command(
             }
             "reload" -> admin(sender) {
                 plugin.configManager.load()
-                reply(sender, "<green>Config načten. <gray>(Databáze a změna world se projeví až po restartu.)")
+                reply(sender, "<green>Config načten. <#A08A8A>(Databáze a změna world se projeví až po restartu.)")
             }
-            else -> reply(sender, "<gray>Použití: <white>/santa <yellow>stats [hráč]<gray>, <yellow>top [wins|presents|grinch|games]<gray>, <yellow>spectate" +
-                if (isAdmin(sender)) "<gray>, <yellow>forcestart<gray>, <yellow>forcestop<gray>, <yellow>reload" else "")
+            else -> reply(sender, "<#A08A8A>Použití: <white>/santa <yellow>stats [hráč]<#A08A8A>, <yellow>top [wins|presents|grinch|games]<#A08A8A>, <yellow>spectate" +
+                if (isAdmin(sender)) "<#A08A8A>, <yellow>forcestart<#A08A8A>, <yellow>forcestop<#A08A8A>, <yellow>reload" else "")
         }
         return true
     }
@@ -42,14 +42,14 @@ class SantaCommand(private val plugin: SantaRush) : Command(
     private fun reply(sender: CommandSender, text: String) = sender.sendMessage(Msg.prefixed(text))
 
     private fun admin(sender: CommandSender, block: () -> Unit) {
-        if (!isAdmin(sender)) reply(sender, "<red>Na to nemáš oprávnění.") else block()
+        if (!isAdmin(sender)) reply(sender, "<#e1254d>Na to nemáš oprávnění.") else block()
     }
 
     private fun spectate(sender: CommandSender) {
-        val player = sender as? Player ?: return reply(sender, "<red>Jen pro hráče.")
-        if (plugin.gameManager.status != Status.WAITING) return reply(sender, "<red>Roli lze měnit jen v lobby.")
+        val player = sender as? Player ?: return reply(sender, "<#e1254d>Jen pro hráče.")
+        if (plugin.gameManager.status != Status.WAITING) return reply(sender, "<#e1254d>Roli lze měnit jen v lobby.")
         plugin.gameManager.changeTeam(player)
-        reply(sender, "<gray>Role změněna.")
+        reply(sender, "<#A08A8A>Role změněna.")
     }
 
     private fun stats(sender: CommandSender, target: String?) {
@@ -57,17 +57,17 @@ class SantaCommand(private val plugin: SantaRush) : Command(
         val future = when {
             target != null -> db.loadByName(target)
             sender is Player -> db.loadByUuid(sender.uniqueId)
-            else -> return reply(sender, "<red>Zadej jméno hráče.")
+            else -> return reply(sender, "<#e1254d>Zadej jméno hráče.")
         }
         future.thenAccept { profile ->
             plugin.server.scheduler.runTask(plugin, Runnable {
                 if (profile == null) {
-                    reply(sender, "<red>Žádná data o hráči.")
+                    reply(sender, "<#e1254d>Žádná data o hráči.")
                 } else {
                     reply(
                         sender,
-                        "<yellow>${Msg.esc(profile.name)} <dark_gray>| <gray>Výhry: <green>${profile.wins} <gray>Prohry: <red>${profile.lose} " +
-                            "<gray>Hry: <white>${profile.games_played} <gray>Dárky: <gold>${profile.present_delivered} <gray>Grinch: <green>${profile.grinch_killed}"
+                        "<yellow>${Msg.esc(profile.name)} <#A08A8A>| <#A08A8A>Výhry: <green>${profile.wins} <#A08A8A>Prohry: <#e1254d>${profile.lose} " +
+                            "<#A08A8A>Hry: <white>${profile.games_played} <#A08A8A>Dárky: <gold>${profile.present_delivered} <#A08A8A>Grinch: <green>${profile.grinch_killed}"
                     )
                 }
             })
@@ -78,11 +78,11 @@ class SantaCommand(private val plugin: SantaRush) : Command(
         plugin.database.topAsync(category, 10).thenAccept { list ->
             plugin.server.scheduler.runTask(plugin, Runnable {
                 if (list.isEmpty()) {
-                    reply(sender, "<red>Žebříček je prázdný.")
+                    reply(sender, "<#e1254d>Žebříček je prázdný.")
                     return@Runnable
                 }
-                reply(sender, "<gold><bold>Žebříček <gray>(${Msg.esc(category)})")
-                list.forEachIndexed { i, p -> sender.sendMessage(Msg.parse(" <yellow>${i + 1}. <white>${Msg.esc(p.name)} <dark_gray>- <gold>${value(p, category)}")) }
+                reply(sender, "<gold><bold>Žebříček <#A08A8A>(${Msg.esc(category)})")
+                list.forEachIndexed { i, p -> sender.sendMessage(Msg.parse(" <yellow>${i + 1}. <white>${Msg.esc(p.name)} <#A08A8A>- <gold>${value(p, category)}")) }
             })
         }
     }

@@ -180,7 +180,7 @@ class GiftManager(private val plugin: SantaRush) {
                 if (dx * dx + dz * dz + dy * dy > pr2) continue
                 val profile = gm.get(p) ?: continue
                 if (profile.carrying >= maxCarry) {
-                    if (tickCount % 10 == 0) p.sendActionBar(Msg.parse("<red>Máš plno! <gray>Nejdřív doruč dárky."))
+                    if (tickCount % 10 == 0) p.sendActionBar(Msg.parse("<#e1254d>Máš plno! <#A08A8A>Nejdřív doruč dárky."))
                     continue
                 }
                 taker = p
@@ -228,7 +228,7 @@ class GiftManager(private val plugin: SantaRush) {
                     val label = if (profile.carrying > 0) "<green>Odevzdej dárky" else "<yellow>Najdi dárek"
                     p.sendActionBar(
                         Msg.parse(
-                            "$label <gray>→ <white>${target.blockX} ${target.blockY} ${target.blockZ} <dark_gray>(<aqua>${dist}m<dark_gray>)"
+                            "$label <#A08A8A>→ <white>${target.blockX} ${target.blockY} ${target.blockZ} <#A08A8A>(<aqua>${dist}m<#A08A8A>)"
                         )
                     )
                 }

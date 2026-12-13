@@ -91,7 +91,7 @@ class GameManager(private val plugin: SantaRush) {
         else if (team == Teams.SPECTATOR) GameMode.SPECTATOR else GameMode.ADVENTURE
         if (status == Status.WAITING) {
             giveLobbyToggleItem(player)
-            player.say(if (team == Teams.SPECTATOR) "<gray>Jsi nyní <dark_gray>Divák<gray>." else "<gray>Jsi nyní <green>Hráč<gray>.")
+            player.say(if (team == Teams.SPECTATOR) "<#A08A8A>Jsi nyní <#A08A8A>Divák<#A08A8A>." else "<#A08A8A>Jsi nyní <green>Hráč<#A08A8A>.")
         }
     }
 
@@ -112,7 +112,7 @@ class GameManager(private val plugin: SantaRush) {
 
         board.create(player)
         val count = Bukkit.getOnlinePlayers().size
-        Bukkit.broadcast(Msg.prefixed("<green>+ <white>${Msg.esc(player.name)} <gray>($count/$maxPlayers)"))
+        Bukkit.broadcast(Msg.prefixed("<green>+ <white>${Msg.esc(player.name)} <#A08A8A>($count/$maxPlayers)"))
         checkFullServer()
     }
 
@@ -131,7 +131,7 @@ class GameManager(private val plugin: SantaRush) {
         }
         board.remove(player)
         players.remove(player.uniqueId)
-        Bukkit.broadcast(Msg.prefixed("<red>- <white>${Msg.esc(player.name)}"))
+        Bukkit.broadcast(Msg.prefixed("<#e1254d>- <white>${Msg.esc(player.name)}"))
 
         if (status == Status.IN_GAME) {
             val threshold = if (config.game.minPlayers >= 2) 2 else 1
@@ -215,7 +215,7 @@ class GameManager(private val plugin: SantaRush) {
             Msg.broadcast("<yellow>Hra začíná za <gold>$t</gold> ${Msg.seconds(t)}!")
             for (p in Bukkit.getOnlinePlayers()) {
                 p.playSound(p.location, Sound.BLOCK_NOTE_BLOCK_HAT, 1f, if (t <= 5) 1.6f else 1f)
-                if (t <= 5) p.titleMsg("<gold><bold>$t", "<gray>Připrav se!", 0, 900, 100)
+                if (t <= 5) p.titleMsg("<gold><bold>$t", "<#A08A8A>Připrav se!", 0, 900, 100)
             }
         }
         if (t <= 0) startGame()
@@ -275,8 +275,8 @@ class GameManager(private val plugin: SantaRush) {
                 profile.invulnerableUntil = protectUntil
                 plugin.snowballs.giveSnowball(p, config.game.snowballStart)
                 p.titleMsg(
-                    "<gradient:#ff4d4d:#2ecc71><bold>SANTA RUSH</bold></gradient>",
-                    "<gray>Sbírej dárky a doruč je na označená místa!", 300, 2500, 500
+                    "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>SANTA RUSH</bold></gradient>",
+                    "<#A08A8A>Sbírej dárky a doruč je na označená místa!", 300, 2500, 500
                 )
                 p.playSound(p.location, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.4f, 1.6f)
             } else {
@@ -286,7 +286,7 @@ class GameManager(private val plugin: SantaRush) {
 
         gifts.start()
         grinch.start()
-        Msg.broadcast("<green>Hra začala! <gray>Max <yellow>${config.game.maxCarry}</yellow> dárky najednou. Pozor na Grinche!")
+        Msg.broadcast("<green>Hra začala! <#A08A8A>Max <yellow>${config.game.maxCarry}</yellow> dárky najednou. Pozor na Grinche!")
     }
 
     // ------------------------------------------------------------------
@@ -301,7 +301,7 @@ class GameManager(private val plugin: SantaRush) {
         player.playSound(player.location, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f)
         effects.pickupEffect(player.location)
         player.sendActionBar(
-            Msg.parse("<gold>Dárek sebrán <gray>(<yellow>${profile.carrying}/${config.game.maxCarry}<gray>) <dark_gray>- <green>odnes ho na doručovací bod")
+            Msg.parse("<gold>Dárek sebrán <#A08A8A>(<yellow>${profile.carrying}/${config.game.maxCarry}<#A08A8A>) <#A08A8A>- <green>odnes ho na doručovací bod")
         )
     }
 
@@ -315,7 +315,7 @@ class GameManager(private val plugin: SantaRush) {
         syncCarry(player, profile)
         effects.deliveryEffect(at, player)
         player.sendActionBar(
-            Msg.parse("<green><bold>+$gained</bold> ${Msg.points(gained)} <gray>(doručeno $n ${Msg.gifts(n)})")
+            Msg.parse("<green><bold>+$gained</bold> ${Msg.points(gained)} <#A08A8A>(doručeno $n ${Msg.gifts(n)})")
         )
     }
 
@@ -344,14 +344,14 @@ class GameManager(private val plugin: SantaRush) {
                 killer.playSound(killer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 0.8f)
                 killer.sendActionBar(Msg.parse("<aqua>Trefil jsi hráče <white>$who"))
             }
-            Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <gray>sundal sněhem <white>$who <red>($appliedDelta)"))
+            Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <#A08A8A>sundal sněhem <white>$who <#e1254d>($appliedDelta)"))
         } else {
-            Bukkit.broadcast(Msg.prefixed("<green>Grinch <gray>dostal <white>$who <red>($appliedDelta)"))
+            Bukkit.broadcast(Msg.prefixed("<green>Grinch <#A08A8A>dostal <white>$who <#e1254d>($appliedDelta)"))
         }
 
         victim.titleMsg(
-            "<red><bold>Zemřel jsi",
-            "<gray>${if (appliedDelta < 0) "<red>$appliedDelta" else "<green>+$appliedDelta"} <gray>${Msg.points(appliedDelta)}",
+            "<#e1254d><bold>Zemřel jsi",
+            "<#A08A8A>${if (appliedDelta < 0) "<#e1254d>$appliedDelta" else "<green>+$appliedDelta"} <#A08A8A>${Msg.points(appliedDelta)}",
             100, 1200, 300
         )
         respawn(victim)
@@ -392,9 +392,9 @@ class GameManager(private val plugin: SantaRush) {
                 killer.titleMsg("<green><bold>GRINCH PORAŽEN!", "<gold>+${config.points.killGrinch} ${Msg.points(config.points.killGrinch)}", 100, 1800, 400)
                 killer.playSound(killer.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
             }
-            Bukkit.broadcast(Msg.prefixed("<gold>${Msg.esc(killer.name)} <gray>porazil <green>Grinche<gray>! <yellow>+${config.points.killGrinch}"))
+            Bukkit.broadcast(Msg.prefixed("<gold>${Msg.esc(killer.name)} <#A08A8A>porazil <green>Grinche<#A08A8A>! <yellow>+${config.points.killGrinch}"))
         } else {
-            Msg.broadcast("<green>Grinch</green> <gray>zmizel z mapy.")
+            Msg.broadcast("<green>Grinch</green> <#A08A8A>zmizel z mapy.")
         }
         grinch.scheduleRespawn()
     }
@@ -410,7 +410,7 @@ class GameManager(private val plugin: SantaRush) {
             item.amount = profile.carrying
             item.editMeta { meta ->
                 meta.displayName(Msg.parse("<!italic><gold><bold>Dárek"))
-                meta.lore(listOf(Msg.parse("<!italic><gray>Odnes ho na doručovací bod")))
+                meta.lore(listOf(Msg.parse("<!italic><#A08A8A>Odnes ho na doručovací bod")))
             }
             inv.setItem(8, item)
             inv.setHelmet(gifts.headItem.clone())
@@ -443,11 +443,11 @@ class GameManager(private val plugin: SantaRush) {
         plugin.database.addStatsAsync(deltas)
 
         // výsledky
-        val medals = listOf("<gold>1.", "<gray>2.", "<#cd7f32>3.")
+        val medals = listOf("<gold>1.", "<#A08A8A>2.", "<#cd7f32>3.")
         Bukkit.broadcast(Msg.parse(" "))
-        Bukkit.broadcast(Msg.parse("<gradient:#ff4d4d:#2ecc71><bold>═══════ KONEC HRY ═══════</bold></gradient>"))
+        Bukkit.broadcast(Msg.parse("<gradient:#ee4c3c:#e1254d:#2ecc71><bold>═══════ KONEC HRY ═══════</bold></gradient>"))
         ranking.take(3).forEachIndexed { i, p ->
-            Bukkit.broadcast(Msg.parse(" ${medals[i]} <white>${Msg.esc(p.name)} <dark_gray>- <yellow>${p.score} ${Msg.points(p.score)}"))
+            Bukkit.broadcast(Msg.parse(" ${medals[i]} <white>${Msg.esc(p.name)} <#A08A8A>- <yellow>${p.score} ${Msg.points(p.score)}"))
         }
         Bukkit.broadcast(Msg.parse(" "))
 
@@ -458,11 +458,11 @@ class GameManager(private val plugin: SantaRush) {
                 resetPlayer(p)
                 p.gameMode = GameMode.ADVENTURE
                 val rank = ranking.indexOf(profile) + 1
-                p.say("<gray>Skončil jsi na <yellow>$rank. místě <gray>se skóre <gold>${profile.score}<gray>. Doručeno: <green>${profile.present_delivered}<gray>, Grinch: <green>${profile.grinch_killed}")
+                p.say("<#A08A8A>Skončil jsi na <yellow>$rank. místě <#A08A8A>se skóre <gold>${profile.score}<#A08A8A>. Doručeno: <green>${profile.present_delivered}<#A08A8A>, Grinch: <green>${profile.grinch_killed}")
             }
             p.titleMsg(
                 "<gold><bold>KONEC HRY",
-                if (winners.isEmpty()) "<gray>Remíza bez vítěze" else "<yellow>Vítěz: <white>$winnerNames",
+                if (winners.isEmpty()) "<#A08A8A>Remíza bez vítěze" else "<yellow>Vítěz: <white>$winnerNames",
                 300, 4000, 800
             )
             p.playSound(p.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
@@ -507,9 +507,9 @@ class GameManager(private val plugin: SantaRush) {
             p.gameMode = GameMode.ADVENTURE
             giveLobbyToggleItem(p)
             lobbyLocation()?.let { p.teleport(it) }
-            p.titleMsg("<green><bold>Další hra se chystá", "<gray>Čekáme na hráče v lobby", 200, 2000, 400)
+            p.titleMsg("<green><bold>Další hra se chystá", "<#A08A8A>Čekáme na hráče v lobby", 200, 2000, 400)
         }
-        Msg.broadcast("<green>Vítejte zpět v lobby! <gray>Další hra začne, jakmile bude dost hráčů (<yellow>${config.game.minPlayers}</yellow>).")
+        Msg.broadcast("<green>Vítejte zpět v lobby! <#A08A8A>Další hra začne, jakmile bude dost hráčů (<yellow>${config.game.minPlayers}</yellow>).")
     }
 
     fun tryToggleSpectatorByItem(player: Player, item: ItemStack?): Boolean {
@@ -539,8 +539,8 @@ class GameManager(private val plugin: SantaRush) {
             meta.lore(
                 listOf(
                     Msg.parse(
-                        if (toSpectator) "<!italic><gray>Klikni pro přepnutí na <dark_gray>Diváka"
-                        else "<!italic><gray>Klikni pro přepnutí na <green>Hráče"
+                        if (toSpectator) "<!italic><#A08A8A>Klikni pro přepnutí na <#A08A8A>Diváka"
+                        else "<!italic><#A08A8A>Klikni pro přepnutí na <green>Hráče"
                     )
                 )
             )
