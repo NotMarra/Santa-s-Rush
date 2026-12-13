@@ -4,21 +4,21 @@ world: world
 # Klíče jsou camelCase (musí odpovídat polím v MainConfig.kt)
 lobby:
   x: 0.5
-  y: 64.0
+  y: -60.0
   z: 0.5
   yaw: 0.0
   pitch: 0.0
 
 spawnPoints:
-  - { x: 0.5, y: 64.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
+  - { x: 0.5, y: -60.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
 
 giftsSpawn:
-  - { x: 3.5, y: 64.0, z: 0.5 }
-  - { x: 0.5, y: 64.0, z: 3.5 }
+  - { x: 3.5, y: -60.0, z: 0.5 }
+  - { x: 0.5, y: -60.0, z: 3.5 }
 
 deliveryPoints:
-  - { x: -3.5, y: 64.0, z: 0.5 }
-  - { x: 0.5, y: 64.0, z: -3.5 }
+  - { x: -3.5, y: -60.0, z: 0.5 }
+  - { x: 0.5, y: -60.0, z: -3.5 }
 
 game:
   minPlayers: 2
