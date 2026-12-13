@@ -31,16 +31,13 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ github.run_number }}-${{ github.sha }}
-          name: Build ${{ github.run_number }} (${{ github.sha }})
-          body: |
-            Automatický build pluginu z commitu `${{ github.sha }}`.
-            Commit: ${{ github.event.head_commit.message }}
-          files: |
-            build/libs/*.jar
-            !build/libs/*-plain.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-javadoc.jar
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
+            tag_name: v${{ github.run_number }}-${{ github.sha }}
+            name: Build ${{ github.run_number }} (${{ github.sha }})
+            body: |
+              Automatický build pluginu z commitu `${{ github.sha }}`.
+              Commit: ${{ github.event.head_commit.message }}
+            files: |
+              build/libs/*.jar
+            fail_on_unmatched_files: true
+            draft: false
+            prerelease: false
