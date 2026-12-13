@@ -53,8 +53,8 @@ class GiftManager(private val plugin: SantaRush) {
 
     fun start() {
         stop()
-        val world = Bukkit.getWorld(config.world) ?: return
-        deliveryLocs = config.deliveryPoints.map { it.toLocation(world) }
+        val world = arenaWorld() ?: return
+        deliveryLocs = deliveryPoints(world)
         gm.effects.spawnMarkers(deliveryLocs)
         repeat(config.game.maxGiftsOnMap) { spawnSlotGift(silent = true) }
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 2L, 2L)
@@ -69,10 +69,11 @@ class GiftManager(private val plugin: SantaRush) {
     }
 
     private fun spawnSlotGift(silent: Boolean = false): Boolean {
-        val world = Bukkit.getWorld(config.world) ?: return false
+        val world = arenaWorld() ?: return false
+        val points = spawnPoints(world)
         val used = gifts.mapNotNull { it.slot }.toSet()
-        val slot = config.giftsSpawn.indices.filter { it !in used }.randomOrNull() ?: return false
-        val loc = config.giftsSpawn[slot].toLocation(world).add(0.0, 0.9, 0.0)
+        val slot = points.indices.filter { it !in used }.randomOrNull() ?: return false
+        val loc = points[slot].clone().add(0.0, 0.9, 0.0)
         gifts += createGift(loc, slot, 0)
         if (!silent) gm.effects.giftSpawn(loc)
         return true
@@ -92,9 +93,10 @@ class GiftManager(private val plugin: SantaRush) {
 
     /** Hráč zemřel / odpojil se – dárky spadnou zpět do hry (loose gifts, bez slotu). */
     fun dropGifts(at: Location, count: Int) {
-        val world = Bukkit.getWorld(config.world) ?: return
+        val world = arenaWorld() ?: return
+        val points = spawnPoints(world)
         val base = if (at.world != world || at.y < world.minHeight + 5) {
-            config.giftsSpawn.randomOrNull()?.toLocation(world) ?: return
+            points.randomOrNull() ?: return
         } else at
         repeat(count) {
             val a = Random.nextDouble(2 * PI)
@@ -102,6 +104,43 @@ class GiftManager(private val plugin: SantaRush) {
             gifts += createGift(l, null, tickCount + 15)
         }
     }
+
+    private fun arenaWorld() = Bukkit.getWorld(config.world)
+        ?: gm.activePlayers().firstOrNull()?.world
+        ?: Bukkit.getWorlds().firstOrNull()?.also {
+            plugin.log.warn("Svět '${config.world}' nebyl nalezen. Používám fallback svět '${it.name}'.")
+        }
+
+    private fun spawnPoints(world: org.bukkit.World): List<Location> {
+        val configured = config.giftsSpawn.ifEmpty { config.spawnPoints }.map { it.toLocation(world) }
+        if (configured.isNotEmpty()) return configured
+        val base = world.spawnLocation.clone().add(0.0, 0.5, 0.0)
+        plugin.log.warn("Chybí giftsSpawn i spawnPoints. Používám fallback body okolo world spawn.")
+        return List(8) { i ->
+            val a = (2 * PI * i) / 8.0
+            base.clone().add(cos(a) * 3.0, 0.0, sin(a) * 3.0)
+        }
+    }
+
+    private fun deliveryPoints(world: org.bukkit.World): List<Location> {
+        val configured = config.deliveryPoints.map { it.toLocation(world) }
+        if (configured.isNotEmpty()) return configured
+        val fallback = spawnPoints(world).map { it.clone() }
+        plugin.log.warn("Chybí deliveryPoints. Používám body gifts/spawn jako fallback doručovacích míst.")
+        return fallback
+    }
+
+    private fun nearestDelivery(from: Location): Location? =
+        deliveryLocs.asSequence()
+            .filter { it.world == from.world }
+            .minByOrNull { it.distanceSquared(from) }
+
+    private fun nearestGift(from: Location): Location? =
+        gifts.asSequence()
+            .filter { tickCount >= it.pickableAt }
+            .map { it.display.location }
+            .filter { it.world == from.world }
+            .minByOrNull { it.distanceSquared(from) }
 
     private fun tick() {
         tickCount++
@@ -177,6 +216,22 @@ class GiftManager(private val plugin: SantaRush) {
                 if (spawnTimer >= config.game.giftRespawnSeconds && spawnSlotGift()) spawnTimer = 0
             } else {
                 spawnTimer = 0
+            }
+
+            for (p in participants) {
+                if (p.isDead) continue
+                val profile = gm.get(p) ?: continue
+                val target = if (profile.carrying > 0) nearestDelivery(p.location) else nearestGift(p.location)
+                if (target != null) {
+                    p.compassTarget = target
+                    val dist = p.location.distance(target).toInt()
+                    val label = if (profile.carrying > 0) "<green>Odevzdej dárky" else "<yellow>Najdi dárek"
+                    p.sendActionBar(
+                        Msg.parse(
+                            "$label <gray>→ <white>${target.blockX} ${target.blockY} ${target.blockZ} <dark_gray>(<aqua>${dist}m<dark_gray>)"
+                        )
+                    )
+                }
             }
         }
     }

@@ -19,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.scheduler.BukkitTask
+import org.bukkit.World
 import java.util.UUID
 
 /** Grinch = vylepšený zombík (zelená kožená zbroj, větší, rychlejší) + boss bar s HP. */
@@ -143,9 +144,8 @@ class GrinchManager(private val plugin: SantaRush) {
     }
 
     private fun spawn() {
-        val world = Bukkit.getWorld(config.world) ?: return
-        val positions = config.grinch.spawnPoints.ifEmpty { config.spawnPoints }.map { it.toLocation(world) }
-        if (positions.isEmpty()) return
+        val world = arenaWorld() ?: return
+        val positions = spawnPoints(world)
 
         // spawn co nejdál od hráčů
         val others = gm.activePlayers().filter { it.world == world }.map { it.location }
@@ -183,6 +183,19 @@ class GrinchManager(private val plugin: SantaRush) {
         Bukkit.broadcast(Msg.prefixed("<green><bold>Grinch</bold> <gray>se objevil na mapě! <red>Zastav ho sněhovými koulemi!"))
         Bukkit.getOnlinePlayers().forEach { it.playSound(it.location, Sound.ENTITY_RAVAGER_ROAR, 0.8f, 0.8f) }
         plugin.log.debug("Grinch spawned at $loc")
+    }
+
+    private fun arenaWorld() = Bukkit.getWorld(config.world)
+        ?: gm.activePlayers().firstOrNull()?.world
+        ?: Bukkit.getWorlds().firstOrNull()?.also {
+            plugin.log.warn("Svět '${config.world}' nebyl nalezen. Používám fallback svět '${it.name}'.")
+        }
+
+    private fun spawnPoints(world: World): List<Location> {
+        val configured = config.grinch.spawnPoints.ifEmpty { config.spawnPoints }.map { it.toLocation(world) }
+        if (configured.isNotEmpty()) return configured
+        plugin.log.warn("Chybí grinch.spawnPoints i spawnPoints. Používám world spawn.")
+        return listOf(world.spawnLocation)
     }
 
     private fun leather(material: Material): ItemStack {

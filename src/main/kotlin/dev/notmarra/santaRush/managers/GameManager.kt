@@ -11,10 +11,14 @@ import dev.notmarra.santaRush.utils.titleMsg
 import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.Sound
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffect
 import org.bukkit.potion.PotionEffectType
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
 import org.bukkit.util.Vector
 import java.io.ByteArrayOutputStream
@@ -42,6 +46,8 @@ class GameManager(private val plugin: SantaRush) {
 
     private var gameSeconds = 0
     private var loopTask: BukkitTask? = null
+    private var finishScheduled = false
+    private val spectateItemKey = NamespacedKey(plugin, "spectate_toggle")
 
     val gifts = GiftManager(plugin)
     val grinch = GrinchManager(plugin)
@@ -81,7 +87,12 @@ class GameManager(private val plugin: SantaRush) {
     fun changeTeam(player: Player, team: Teams) {
         val profile = players[player.uniqueId] ?: return
         profile.team = team
-        player.gameMode = if (team == Teams.SPECTATOR) GameMode.SPECTATOR else GameMode.ADVENTURE
+        player.gameMode = if (status == Status.WAITING) GameMode.ADVENTURE
+        else if (team == Teams.SPECTATOR) GameMode.SPECTATOR else GameMode.ADVENTURE
+        if (status == Status.WAITING) {
+            giveLobbyToggleItem(player)
+            player.say(if (team == Teams.SPECTATOR) "<gray>Jsi nyní <dark_gray>Divák<gray>." else "<gray>Jsi nyní <green>Hráč<gray>.")
+        }
     }
 
     fun handleJoin(player: Player) {
@@ -90,13 +101,14 @@ class GameManager(private val plugin: SantaRush) {
         resetPlayer(player)
 
         if (profile.team == Teams.SPECTATOR) {
-            player.gameMode = GameMode.SPECTATOR
+            player.gameMode = if (status == Status.WAITING) GameMode.ADVENTURE else GameMode.SPECTATOR
             val target = if (status == Status.IN_GAME) pickSpawn() else lobbyLocation()
             target?.let { player.teleport(it) }
         } else {
             player.gameMode = GameMode.ADVENTURE
             lobbyLocation()?.let { player.teleport(it) }
         }
+        if (status == Status.WAITING) giveLobbyToggleItem(player)
 
         board.create(player)
         val count = Bukkit.getOnlinePlayers().size
@@ -171,6 +183,7 @@ class GameManager(private val plugin: SantaRush) {
     fun run() {
         status = Status.WAITING
         timeToStart = config.game.countdown
+        finishScheduled = false
         Bukkit.getOnlinePlayers().forEach { handleJoin(it) }
 
         loopTask?.cancel()
@@ -232,7 +245,10 @@ class GameManager(private val plugin: SantaRush) {
 
     private fun tickEnding() {
         endingLeft--
-        if (endingLeft <= 0) finish()
+        if (endingLeft <= 0 && !finishScheduled) {
+            finishScheduled = true
+            finish()
+        }
     }
 
     fun startGame() {
@@ -240,6 +256,7 @@ class GameManager(private val plugin: SantaRush) {
         status = Status.IN_GAME
         timeLeft = config.game.gameDuration
         gameSeconds = 0
+        finishScheduled = false
 
         val world = Bukkit.getWorld(config.world)
         val spawns = if (world != null) config.spawnPoints.map { it.toLocation(world) }.shuffled() else emptyList()
@@ -262,6 +279,8 @@ class GameManager(private val plugin: SantaRush) {
                     "<gray>Sbírej dárky a doruč je na označená místa!", 300, 2500, 500
                 )
                 p.playSound(p.location, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.4f, 1.6f)
+            } else {
+                p.gameMode = GameMode.SPECTATOR
             }
         }
 
@@ -291,12 +310,12 @@ class GameManager(private val plugin: SantaRush) {
         if (n <= 0) return
         val pts = n * config.points.delivery
         profile.carrying = 0
-        profile.score += pts
+        val gained = addScore(profile, pts)
         profile.present_delivered += n
         syncCarry(player, profile)
         effects.deliveryEffect(at, player)
         player.sendActionBar(
-            Msg.parse("<green><bold>+$pts</bold> ${Msg.points(pts)} <gray>(doručeno $n ${Msg.gifts(n)})")
+            Msg.parse("<green><bold>+$gained</bold> ${Msg.points(gained)} <gray>(doručeno $n ${Msg.gifts(n)})")
         )
     }
 
@@ -306,7 +325,7 @@ class GameManager(private val plugin: SantaRush) {
         val profile = get(victim) ?: return
 
         val delta = if (byGrinch) config.points.grinchKillsPlayer else config.points.death
-        profile.score += delta
+        val appliedDelta = addScore(profile, delta)
         profile.deaths++
 
         if (profile.carrying > 0) {
@@ -321,16 +340,20 @@ class GameManager(private val plugin: SantaRush) {
             val kp = get(killer)
             if (kp != null) {
                 kp.player_kills++
-                kp.score += config.points.playerKill
+                addScore(kp, config.points.playerKill)
                 killer.playSound(killer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 0.8f)
                 killer.sendActionBar(Msg.parse("<aqua>Trefil jsi hráče <white>$who"))
             }
-            Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <gray>sundal sněhem <white>$who <red>($delta)"))
+            Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <gray>sundal sněhem <white>$who <red>($appliedDelta)"))
         } else {
-            Bukkit.broadcast(Msg.prefixed("<green>Grinch <gray>dostal <white>$who <red>($delta)"))
+            Bukkit.broadcast(Msg.prefixed("<green>Grinch <gray>dostal <white>$who <red>($appliedDelta)"))
         }
 
-        victim.titleMsg("<red><bold>Zemřel jsi", "<gray>${if (delta < 0) "<red>$delta" else "<green>+$delta"} <gray>${Msg.points(delta)}", 100, 1200, 300)
+        victim.titleMsg(
+            "<red><bold>Zemřel jsi",
+            "<gray>${if (appliedDelta < 0) "<red>$appliedDelta" else "<green>+$appliedDelta"} <gray>${Msg.points(appliedDelta)}",
+            100, 1200, 300
+        )
         respawn(victim)
     }
 
@@ -364,7 +387,7 @@ class GameManager(private val plugin: SantaRush) {
         if (killer != null) {
             val profile = get(killer)
             if (profile != null) {
-                profile.score += config.points.killGrinch
+                addScore(profile, config.points.killGrinch)
                 profile.grinch_killed++
                 killer.titleMsg("<green><bold>GRINCH PORAŽEN!", "<gold>+${config.points.killGrinch} ${Msg.points(config.points.killGrinch)}", 100, 1800, 400)
                 killer.playSound(killer.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
@@ -402,6 +425,7 @@ class GameManager(private val plugin: SantaRush) {
         if (status != Status.IN_GAME) return
         status = Status.ENDING
         endingLeft = config.game.endingSeconds
+        finishScheduled = false
         gifts.stop()
         grinch.stop()
         effects.clearMarkers()
@@ -474,16 +498,61 @@ class GameManager(private val plugin: SantaRush) {
         status = Status.WAITING
         timeToStart = config.game.countdown
         timeLeft = 0
+        finishScheduled = false
         for (profile in players.values) {
             profile.resetRound()
             profile.team = Teams.PLAYER
             val p = Bukkit.getPlayer(profile.uuid) ?: continue
             resetPlayer(p)
             p.gameMode = GameMode.ADVENTURE
+            giveLobbyToggleItem(p)
             lobbyLocation()?.let { p.teleport(it) }
             p.titleMsg("<green><bold>Další hra se chystá", "<gray>Čekáme na hráče v lobby", 200, 2000, 400)
         }
         Msg.broadcast("<green>Vítejte zpět v lobby! <gray>Další hra začne, jakmile bude dost hráčů (<yellow>${config.game.minPlayers}</yellow>).")
+    }
+
+    fun tryToggleSpectatorByItem(player: Player, item: ItemStack?): Boolean {
+        if (status != Status.WAITING) return false
+        val profile = get(player) ?: return false
+        val stack = item ?: return false
+        if (stack.type != Material.COMPASS) return false
+        val marked = stack.itemMeta?.persistentDataContainer?.has(spectateItemKey, PersistentDataType.BYTE) == true
+        if (!marked) return false
+        val toTeam = if (profile.team == Teams.SPECTATOR) Teams.PLAYER else Teams.SPECTATOR
+        changeTeam(player, toTeam)
+        player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1f, 1.1f)
+        return true
+    }
+
+    private fun giveLobbyToggleItem(player: Player) {
+        if (status != Status.WAITING) return
+        val profile = get(player) ?: return
+        val item = ItemStack(Material.COMPASS)
+        item.editMeta { meta ->
+            val toSpectator = profile.team != Teams.SPECTATOR
+            meta.displayName(
+                Msg.parse(
+                    if (toSpectator) "<!italic><yellow><bold>Režim Divák" else "<!italic><green><bold>Režim Hráč"
+                )
+            )
+            meta.lore(
+                listOf(
+                    Msg.parse(
+                        if (toSpectator) "<!italic><gray>Klikni pro přepnutí na <dark_gray>Diváka"
+                        else "<!italic><gray>Klikni pro přepnutí na <green>Hráče"
+                    )
+                )
+            )
+            meta.persistentDataContainer.set(spectateItemKey, PersistentDataType.BYTE, 1)
+        }
+        player.inventory.setItem(4, item)
+    }
+
+    private fun addScore(profile: InGameProfile, delta: Int): Int {
+        val before = profile.score
+        profile.score = (before + delta).coerceAtLeast(0)
+        return profile.score - before
     }
 
     /** Admin příkaz /santa forcestop */

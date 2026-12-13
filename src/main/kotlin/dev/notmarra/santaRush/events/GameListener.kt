@@ -79,6 +79,10 @@ class GameListener(private val plugin: SantaRush) : Listener {
 
     @EventHandler
     fun onInteract(e: PlayerInteractEvent) {
+        if (gm.tryToggleSpectatorByItem(e.player, e.item)) {
+            e.isCancelled = true
+            return
+        }
         // blok nesmí reagovat, ale hod koulí musí fungovat
         if (e.hasBlock() && !bypass(e.player)) e.setUseInteractedBlock(Event.Result.DENY)
     }
