@@ -1,122 +1,512 @@
 package dev.notmarra.santaRush.managers
 
-import com.destroystokyo.paper.profile.ProfileProperty
 import dev.notmarra.santaRush.SantaRush
 import dev.notmarra.santaRush.enums.Status
 import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.models.InGameProfile
+import dev.notmarra.santaRush.models.PlayerProfile
+import dev.notmarra.santaRush.utils.Msg
+import dev.notmarra.santaRush.utils.say
+import dev.notmarra.santaRush.utils.titleMsg
 import org.bukkit.Bukkit
-import org.bukkit.Material
+import org.bukkit.GameMode
+import org.bukkit.Location
+import org.bukkit.Sound
 import org.bukkit.entity.Player
-import org.bukkit.inventory.ItemStack
-import org.bukkit.inventory.meta.SkullMeta
+import org.bukkit.potion.PotionEffect
+import org.bukkit.potion.PotionEffectType
+import org.bukkit.scheduler.BukkitTask
+import org.bukkit.util.Vector
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-const val giftTexture = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWM4NmUzNjFlN2EzMzE5YzQyMGExNTg5MDNkZWRkY2E0YmEyYmNhMjU4NWM1YWVlYzQwYzgxOTVjNGJhOGEyMyJ9fX0="
-
 class GameManager(private val plugin: SantaRush) {
-    private val config = plugin.configManager.config
+    private val config get() = plugin.configManager.config
+
     var players: ConcurrentHashMap<UUID, InGameProfile> = ConcurrentHashMap()
         private set
+    @Volatile
     var status: Status = Status.STARTING
     val maxPlayers: Int = Bukkit.getMaxPlayers()
     val spectators: Int
         get() = players.values.count { it.team == Teams.SPECTATOR }
-    var timeToStart: Int = 60
-    val timeToStartFull: Int = 10
+
+    var timeToStart: Int = config.game.countdown
+    val timeToStartFull: Int get() = config.game.fullCountdown
+    var timeLeft: Int = 0
+        private set
+    var endingLeft: Int = 0
+        private set
+
+    private var gameSeconds = 0
+    private var loopTask: BukkitTask? = null
+
+    val gifts = GiftManager(plugin)
+    val grinch = GrinchManager(plugin)
+    val effects = EffectManager(plugin)
+    val board = ScoreboardManager(plugin)
+
+    // ------------------------------------------------------------------
+    // profily / hráči
+    // ------------------------------------------------------------------
 
     fun add(player: Player) {
-
-        players.putIfAbsent(player.uniqueId, InGameProfile(player.uniqueId, player.name, if(status == Status.WAITING) Teams.PLAYER else Teams.SPECTATOR))
+        val team = if (status == Status.WAITING || status == Status.STARTING) Teams.PLAYER else Teams.SPECTATOR
+        players.putIfAbsent(player.uniqueId, InGameProfile(player.uniqueId, player.name, team))
         plugin.log.debug("${player.name} added to cache")
     }
 
     fun remove(player: Player) {
         players.remove(player.uniqueId)
-
         plugin.log.debug("${player.name} removed from cache")
     }
 
-    fun get(player: Player): InGameProfile? {
-        return players[player.uniqueId]
-    }
+    fun get(player: Player): InGameProfile? = players[player.uniqueId]
+    fun get(uuid: UUID): InGameProfile? = players[uuid]
 
-    fun save(player: Player) {
-        // TODO save to db
-        this.remove(player)
+    fun activePlayers(): List<Player> =
+        players.values.filter { it.team == Teams.PLAYER }.mapNotNull { Bukkit.getPlayer(it.uuid) }
 
-        plugin.log.debug("${player.name} saved into db and removed")
-    }
+    fun ranking(): List<InGameProfile> =
+        players.values.filter { it.team == Teams.PLAYER }
+            .sortedWith(compareByDescending<InGameProfile> { it.score }.thenBy { it.name })
 
     fun changeTeam(player: Player) {
-        if(players[player.uniqueId]?.team == Teams.SPECTATOR) {
-            changeTeam(player, Teams.PLAYER)
-        } else {
-            changeTeam(player, Teams.SPECTATOR)
-        }
+        if (players[player.uniqueId]?.team == Teams.SPECTATOR) changeTeam(player, Teams.PLAYER)
+        else changeTeam(player, Teams.SPECTATOR)
     }
 
     fun changeTeam(player: Player, team: Teams) {
-        players[player.uniqueId]?.team = team
+        val profile = players[player.uniqueId] ?: return
+        profile.team = team
+        player.gameMode = if (team == Teams.SPECTATOR) GameMode.SPECTATOR else GameMode.ADVENTURE
     }
+
+    fun handleJoin(player: Player) {
+        add(player)
+        val profile = players[player.uniqueId] ?: return
+        resetPlayer(player)
+
+        if (profile.team == Teams.SPECTATOR) {
+            player.gameMode = GameMode.SPECTATOR
+            val target = if (status == Status.IN_GAME) pickSpawn() else lobbyLocation()
+            target?.let { player.teleport(it) }
+        } else {
+            player.gameMode = GameMode.ADVENTURE
+            lobbyLocation()?.let { player.teleport(it) }
+        }
+
+        board.create(player)
+        val count = Bukkit.getOnlinePlayers().size
+        Bukkit.broadcast(Msg.prefixed("<green>+ <white>${Msg.esc(player.name)} <gray>($count/$maxPlayers)"))
+        checkFullServer()
+    }
+
+    fun handleQuit(player: Player) {
+        val profile = players[player.uniqueId]
+        if (profile != null && status == Status.IN_GAME && profile.team == Teams.PLAYER) {
+            if (profile.carrying > 0) {
+                gifts.dropGifts(player.location, profile.carrying)
+                profile.carrying = 0
+            }
+            // odpojení = prohra, ale doručené dárky a zabití se počítají
+            profile.statsSaved = true
+            plugin.database.addStatsAsync(
+                listOf(PlayerProfile(profile.uuid, profile.name, 0, 1, 1, profile.present_delivered, profile.grinch_killed))
+            )
+        }
+        board.remove(player)
+        players.remove(player.uniqueId)
+        Bukkit.broadcast(Msg.prefixed("<red>- <white>${Msg.esc(player.name)}"))
+
+        if (status == Status.IN_GAME) {
+            val threshold = if (config.game.minPlayers >= 2) 2 else 1
+            if (activePlayers().size < threshold) {
+                Msg.broadcast("<yellow>Nedostatek hráčů, hra končí.")
+                endGame()
+            }
+        }
+    }
+
+    fun resetPlayer(player: Player) {
+        player.inventory.clear()
+        player.health = 20.0
+        player.foodLevel = 20
+        player.saturation = 20f
+        player.exp = 0f
+        player.level = 0
+        player.fireTicks = 0
+        player.fallDistance = 0f
+        player.activePotionEffects.forEach { player.removePotionEffect(it.type) }
+        player.isInvulnerable = false
+        player.allowFlight = false
+        player.isFlying = false
+    }
+
+    fun isProtected(player: Player): Boolean =
+        (players[player.uniqueId]?.invulnerableUntil ?: 0L) > System.currentTimeMillis()
+
+    // ------------------------------------------------------------------
+    // lokace
+    // ------------------------------------------------------------------
+
+    fun lobbyLocation(): Location? = Bukkit.getWorld(config.world)?.let { config.lobby.toLocation(it) }
+
+    /** Vybere spawn; pokud je zadáno [avoid], tak ten nejvzdálenější od těchto bodů. */
+    fun pickSpawn(avoid: Collection<Location> = emptyList()): Location? {
+        val world = Bukkit.getWorld(config.world) ?: return null
+        val spawns = config.spawnPoints.map { it.toLocation(world) }
+        if (spawns.isEmpty()) return lobbyLocation()
+        val others = avoid.filter { it.world == world }
+        if (others.isEmpty()) return spawns.random()
+        return spawns.maxByOrNull { s -> others.minOf { it.distanceSquared(s) } } ?: spawns.random()
+    }
+
+    // ------------------------------------------------------------------
+    // životní cyklus
+    // ------------------------------------------------------------------
 
     fun run() {
         status = Status.WAITING
-        runWaitingPhase()
+        timeToStart = config.game.countdown
+        Bukkit.getOnlinePlayers().forEach { handleJoin(it) }
+
+        loopTask?.cancel()
+        loopTask = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 20L, 20L)
+        board.start()
+        effects.start()
+        plugin.log.info("Hra je připravená, čekám na hráče.")
     }
 
-    private fun checkPlayersCount() = players.values.count { it.team == Teams.PLAYER } >= 2
+    private fun tick() {
+        when (status) {
+            Status.WAITING -> tickWaiting()
+            Status.IN_GAME -> tickInGame()
+            Status.ENDING -> tickEnding()
+            else -> {}
+        }
+    }
+
+    private fun tickWaiting() {
+        if (activePlayers().size < config.game.minPlayers) {
+            timeToStart = config.game.countdown
+            return
+        }
+        checkFullServer()
+        if (timeToStart > 0) timeToStart--
+
+        val t = timeToStart
+        if (t in setOf(60, 30, 20, 15, 10) || t in 1..5) {
+            Msg.broadcast("<yellow>Hra začíná za <gold>$t</gold> ${Msg.seconds(t)}!")
+            for (p in Bukkit.getOnlinePlayers()) {
+                p.playSound(p.location, Sound.BLOCK_NOTE_BLOCK_HAT, 1f, if (t <= 5) 1.6f else 1f)
+                if (t <= 5) p.titleMsg("<gold><bold>$t", "<gray>Připrav se!", 0, 900, 100)
+            }
+        }
+        if (t <= 0) startGame()
+    }
 
     private fun checkFullServer() {
-        if (Bukkit.getOnlinePlayers().size == maxPlayers && timeToStart > timeToStartFull) {
+        if (Bukkit.getOnlinePlayers().size >= maxPlayers && timeToStart > timeToStartFull) {
             timeToStart = timeToStartFull
         }
     }
 
-    private fun runWaitingPhase() {
-        plugin.server.globalRegionScheduler.runAtFixedRate(plugin, { task ->
-            if (timeToStart > 0 && checkPlayersCount()) timeToStart--
-            if (timeToStart == 0) {
-                task.cancel()
-                status = Status.IN_GAME
-                runInGamePhase()
-                return@runAtFixedRate
+    private fun tickInGame() {
+        gameSeconds++
+        timeLeft--
+
+        if (gameSeconds % config.game.snowballRefillSeconds.coerceAtLeast(1) == 0) {
+            activePlayers().forEach { plugin.snowballs.refill(it) }
+        }
+
+        val t = timeLeft
+        if (t in setOf(120, 60, 30, 10) || t in 1..5) {
+            Msg.broadcast("<yellow>Do konce hry zbývá <gold>${Msg.clock(t)}</gold>!")
+            if (t <= 5) Bukkit.getOnlinePlayers().forEach { it.playSound(it.location, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 1f) }
+        }
+        if (timeLeft <= 0) endGame()
+    }
+
+    private fun tickEnding() {
+        endingLeft--
+        if (endingLeft <= 0) finish()
+    }
+
+    fun startGame() {
+        if (status != Status.WAITING) return
+        status = Status.IN_GAME
+        timeLeft = config.game.gameDuration
+        gameSeconds = 0
+
+        val world = Bukkit.getWorld(config.world)
+        val spawns = if (world != null) config.spawnPoints.map { it.toLocation(world) }.shuffled() else emptyList()
+        val protectUntil = System.currentTimeMillis() + config.game.respawnProtectionSeconds * 1000L
+
+        var i = 0
+        for (profile in players.values) {
+            val p = Bukkit.getPlayer(profile.uuid) ?: continue
+            profile.resetRound()
+            resetPlayer(p)
+            val spawn = if (spawns.isNotEmpty()) spawns[i++ % spawns.size] else pickSpawn()
+            spawn?.let { p.teleport(it) }
+
+            if (profile.team == Teams.PLAYER) {
+                p.gameMode = GameMode.ADVENTURE
+                profile.invulnerableUntil = protectUntil
+                plugin.snowballs.giveSnowball(p, config.game.snowballStart)
+                p.titleMsg(
+                    "<gradient:#ff4d4d:#2ecc71><bold>SANTA RUSH</bold></gradient>",
+                    "<gray>Sbírej dárky a doruč je na označená místa!", 300, 2500, 500
+                )
+                p.playSound(p.location, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.4f, 1.6f)
             }
-            checkFullServer()
-        }, 1L, 20L)
+        }
+
+        gifts.start()
+        grinch.start()
+        Msg.broadcast("<green>Hra začala! <gray>Max <yellow>${config.game.maxCarry}</yellow> dárky najednou. Pozor na Grinche!")
     }
 
-    private fun runInGamePhase() {
-        teleportPlayersToArena()
+    // ------------------------------------------------------------------
+    // herní logika
+    // ------------------------------------------------------------------
+
+    fun onGiftPickedUp(player: Player) {
+        val profile = get(player) ?: return
+        profile.carrying++
+        syncCarry(player, profile)
+        player.playSound(player.location, Sound.ENTITY_ITEM_PICKUP, 1f, 1.3f)
+        player.playSound(player.location, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f)
+        effects.pickupEffect(player.location)
+        player.sendActionBar(
+            Msg.parse("<gold>Dárek sebrán <gray>(<yellow>${profile.carrying}/${config.game.maxCarry}<gray>) <dark_gray>- <green>odnes ho na doručovací bod")
+        )
     }
 
-    private fun teleportPlayersToArena() {
-        players.keys.forEach { uuid ->
-            teleportToRandomSpawn(uuid)
+    fun deliver(player: Player, profile: InGameProfile, at: Location) {
+        val n = profile.carrying
+        if (n <= 0) return
+        val pts = n * config.points.delivery
+        profile.carrying = 0
+        profile.score += pts
+        profile.present_delivered += n
+        syncCarry(player, profile)
+        effects.deliveryEffect(at, player)
+        player.sendActionBar(
+            Msg.parse("<green><bold>+$pts</bold> ${Msg.points(pts)} <gray>(doručeno $n ${Msg.gifts(n)})")
+        )
+    }
+
+    /** Smrt hráče – nikdy nenecháme proběhnout vanilla smrt, jen "respawn" na místě. */
+    fun handleDeath(victim: Player, killer: Player?, byGrinch: Boolean) {
+        if (status != Status.IN_GAME) return
+        val profile = get(victim) ?: return
+
+        val delta = if (byGrinch) config.points.grinchKillsPlayer else config.points.death
+        profile.score += delta
+        profile.deaths++
+
+        if (profile.carrying > 0) {
+            gifts.dropGifts(victim.location, profile.carrying)
+            profile.carrying = 0
+            syncCarry(victim, profile)
+        }
+        effects.deathEffect(victim.location)
+
+        val who = Msg.esc(victim.name)
+        if (killer != null) {
+            val kp = get(killer)
+            if (kp != null) {
+                kp.player_kills++
+                kp.score += config.points.playerKill
+                killer.playSound(killer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 0.8f)
+                killer.sendActionBar(Msg.parse("<aqua>Trefil jsi hráče <white>$who"))
+            }
+            Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <gray>sundal sněhem <white>$who <red>($delta)"))
+        } else {
+            Bukkit.broadcast(Msg.prefixed("<green>Grinch <gray>dostal <white>$who <red>($delta)"))
+        }
+
+        victim.titleMsg("<red><bold>Zemřel jsi", "<gray>${if (delta < 0) "<red>$delta" else "<green>+$delta"} <gray>${Msg.points(delta)}", 100, 1200, 300)
+        respawn(victim)
+    }
+
+    /** Teleport na spawn, plný život, krátká ochrana (svítí). */
+    fun respawn(player: Player) {
+        val profile = get(player) ?: return
+        player.health = 20.0
+        player.fireTicks = 0
+        player.fallDistance = 0f
+        player.velocity = Vector(0.0, 0.0, 0.0)
+        player.activePotionEffects.forEach { player.removePotionEffect(it.type) }
+
+        // pokud spadl do voidu s dárky, vrátíme je na mapu
+        if (profile.carrying > 0 && player.location.y < (player.world.minHeight + 5)) {
+            gifts.dropGifts(player.location, profile.carrying)
+            profile.carrying = 0
+            syncCarry(player, profile)
+        }
+
+        pickSpawn(listOfNotNull(grinch.location()))?.let { player.teleport(it) }
+
+        val seconds = config.game.respawnProtectionSeconds
+        profile.invulnerableUntil = System.currentTimeMillis() + seconds * 1000L
+        player.addPotionEffect(PotionEffect(PotionEffectType.GLOWING, seconds * 20, 0, false, false))
+    }
+
+    fun onGrinchKilled(location: Location) {
+        val killer = grinch.takeLastDamager()
+        effects.grinchDeathEffect(location)
+
+        if (killer != null) {
+            val profile = get(killer)
+            if (profile != null) {
+                profile.score += config.points.killGrinch
+                profile.grinch_killed++
+                killer.titleMsg("<green><bold>GRINCH PORAŽEN!", "<gold>+${config.points.killGrinch} ${Msg.points(config.points.killGrinch)}", 100, 1800, 400)
+                killer.playSound(killer.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
+            }
+            Bukkit.broadcast(Msg.prefixed("<gold>${Msg.esc(killer.name)} <gray>porazil <green>Grinche<gray>! <yellow>+${config.points.killGrinch}"))
+        } else {
+            Msg.broadcast("<green>Grinch</green> <gray>zmizel z mapy.")
+        }
+        grinch.scheduleRespawn()
+    }
+
+    /** Dárek v hotbaru (slot 9) + hlava na hlavě = vizuální indikace, kolik toho nosíš. */
+    fun syncCarry(player: Player, profile: InGameProfile) {
+        val inv = player.inventory
+        if (profile.carrying <= 0) {
+            inv.setItem(8, null)
+            inv.setHelmet(null)
+        } else {
+            val item = gifts.headItem.clone()
+            item.amount = profile.carrying
+            item.editMeta { meta ->
+                meta.displayName(Msg.parse("<!italic><gold><bold>Dárek"))
+                meta.lore(listOf(Msg.parse("<!italic><gray>Odnes ho na doručovací bod")))
+            }
+            inv.setItem(8, item)
+            inv.setHelmet(gifts.headItem.clone())
         }
     }
 
-    private fun teleportToRandomSpawn(uuid: UUID) {
-        if (!players.containsKey(uuid)) return
-        val player = Bukkit.getPlayer(uuid) ?: return
-        val arenaWorld = Bukkit.getServer().getWorld(config.world) ?: return
-        val position = config.spawnPoints.randomOrNull() ?: return
+    // ------------------------------------------------------------------
+    // konec hry
+    // ------------------------------------------------------------------
 
-        player.teleport(position.toLocation(arenaWorld))
+    fun endGame() {
+        if (status != Status.IN_GAME) return
+        status = Status.ENDING
+        endingLeft = config.game.endingSeconds
+        gifts.stop()
+        grinch.stop()
+        effects.clearMarkers()
+
+        val ranking = ranking()
+        val top = ranking.firstOrNull()?.score ?: 0
+        val winners = if (top > 0) ranking.filter { it.score == top } else emptyList()
+
+        // uložení statistik (jen přírůstky, async)
+        val deltas = ranking.filter { !it.statsSaved }.map { p ->
+            val won = p in winners
+            p.statsSaved = true
+            PlayerProfile(p.uuid, p.name, if (won) 1 else 0, if (won) 0 else 1, 1, p.present_delivered, p.grinch_killed)
+        }
+        plugin.database.addStatsAsync(deltas)
+
+        // výsledky
+        val medals = listOf("<gold>1.", "<gray>2.", "<#cd7f32>3.")
+        Bukkit.broadcast(Msg.parse(" "))
+        Bukkit.broadcast(Msg.parse("<gradient:#ff4d4d:#2ecc71><bold>═══════ KONEC HRY ═══════</bold></gradient>"))
+        ranking.take(3).forEachIndexed { i, p ->
+            Bukkit.broadcast(Msg.parse(" ${medals[i]} <white>${Msg.esc(p.name)} <dark_gray>- <yellow>${p.score} ${Msg.points(p.score)}"))
+        }
+        Bukkit.broadcast(Msg.parse(" "))
+
+        val winnerNames = winners.joinToString(", ") { Msg.esc(it.name) }
+        for (p in Bukkit.getOnlinePlayers()) {
+            val profile = players[p.uniqueId]
+            if (profile?.team == Teams.PLAYER) {
+                resetPlayer(p)
+                p.gameMode = GameMode.ADVENTURE
+                val rank = ranking.indexOf(profile) + 1
+                p.say("<gray>Skončil jsi na <yellow>$rank. místě <gray>se skóre <gold>${profile.score}<gray>. Doručeno: <green>${profile.present_delivered}<gray>, Grinch: <green>${profile.grinch_killed}")
+            }
+            p.titleMsg(
+                "<gold><bold>KONEC HRY",
+                if (winners.isEmpty()) "<gray>Remíza bez vítěze" else "<yellow>Vítěz: <white>$winnerNames",
+                300, 4000, 800
+            )
+            p.playSound(p.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
+        }
+        effects.celebrate(winners.mapNotNull { Bukkit.getPlayer(it.uuid) }, config.game.endingSeconds)
     }
 
-    private fun spawnGift() {
-        val arenaWorld = Bukkit.getServer().getWorld(config.world) ?: return
-        val position = config.giftsSpawn.randomOrNull() ?: return
-        val location = position.toLocation(arenaWorld)
-        val giftItem = ItemStack(Material.PLAYER_HEAD)
-        giftItem.editMeta(SkullMeta::class.java) { meta ->
-            val profile = Bukkit.createProfile(UUID.randomUUID(), null)
-            profile.setProperty(ProfileProperty("textures", giftTexture))
-            meta.playerProfile = profile
+    private fun finish() {
+        val lobby = config.network.lobbyServer
+        if (lobby.isNotBlank()) {
+            Bukkit.getOnlinePlayers().forEach { connect(it, lobby) }
         }
-        val dropped = arenaWorld.dropItem(location, giftItem)
-        plugin.log.debug("${dropped.name} dropped at location ${dropped.location}")
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            if (config.network.shutdownAfterGame) Bukkit.shutdown() else resetGame()
+        }, 40L)
+    }
+
+    private fun connect(player: Player, server: String) {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use {
+            it.writeUTF("Connect")
+            it.writeUTF(server)
+        }
+        player.sendPluginMessage(plugin, "BungeeCord", out.toByteArray())
+    }
+
+    /** Nová hra na stejné instanci (když není zapnuté shutdownAfterGame). */
+    fun resetGame() {
+        gifts.stop()
+        grinch.stop()
+        effects.clearMarkers()
+        players.keys.removeIf { Bukkit.getPlayer(it) == null }
+        status = Status.WAITING
+        timeToStart = config.game.countdown
+        timeLeft = 0
+        for (profile in players.values) {
+            profile.resetRound()
+            profile.team = Teams.PLAYER
+            val p = Bukkit.getPlayer(profile.uuid) ?: continue
+            resetPlayer(p)
+            p.gameMode = GameMode.ADVENTURE
+            lobbyLocation()?.let { p.teleport(it) }
+            p.titleMsg("<green><bold>Další hra se chystá", "<gray>Čekáme na hráče v lobby", 200, 2000, 400)
+        }
+        Msg.broadcast("<green>Vítejte zpět v lobby! <gray>Další hra začne, jakmile bude dost hráčů (<yellow>${config.game.minPlayers}</yellow>).")
+    }
+
+    /** Admin příkaz /santa forcestop */
+    fun forceStop() {
+        when (status) {
+            Status.IN_GAME -> endGame()
+            else -> {}
+        }
+    }
+
+    fun shutdown() {
+        loopTask?.cancel()
+        loopTask = null
+        gifts.stop()
+        grinch.stop()
+        effects.stop()
+        board.stop()
+
+        if (status == Status.IN_GAME) {
+            // server se vypíná uprostřed hry: uložíme aspoň doručené dárky / zabití (bez výhry/prohry)
+            val deltas = players.values.filter { it.team == Teams.PLAYER && !it.statsSaved }
+                .map { PlayerProfile(it.uuid, it.name, 0, 0, 0, it.present_delivered, it.grinch_killed) }
+            plugin.database.addStatsBlocking(deltas)
+        }
     }
 }

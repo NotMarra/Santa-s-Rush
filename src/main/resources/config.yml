@@ -1,18 +1,76 @@
 debug: true
 world: world
+
+# Klíče jsou camelCase (musí odpovídat polím v MainConfig.kt)
 lobby:
   x: 0.5
   y: 64.0
   z: 0.5
   yaw: 0.0
   pitch: 0.0
-spawn-points:
-  - x: 0.5
-    y: 64.0
-    z: 0.5
-gifts_spawn:
-  - "3.5;64;0.5"
-  - "0.5;64;3.5"
-delivery_points:
-  - "-3.5;64;0.5"
-  - "0.5;64;-3.5"
+
+spawnPoints:
+  - { x: 0.5, y: 64.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
+
+giftsSpawn:
+  - { x: 3.5, y: 64.0, z: 0.5 }
+  - { x: 0.5, y: 64.0, z: 3.5 }
+
+deliveryPoints:
+  - { x: -3.5, y: 64.0, z: 0.5 }
+  - { x: 0.5, y: 64.0, z: -3.5 }
+
+game:
+  minPlayers: 2
+  countdown: 60            # s do startu, když je dost hráčů
+  fullCountdown: 10        # zkrácený odpočet při plném serveru
+  gameDuration: 300        # délka hry v s
+  endingSeconds: 15
+  maxCarry: 2              # max dárků najednou
+  maxGiftsOnMap: 6
+  giftRespawnSeconds: 6
+  pickupRadius: 1.6
+  deliveryRadius: 2.2
+  snowballDamage: 4.0
+  snowballStart: 8
+  snowballMax: 16
+  snowballRefillSeconds: 3
+  respawnProtectionSeconds: 3
+
+points:
+  delivery: 1              # za každý doručený dárek
+  death: -2                # smrt od hráče
+  grinchKillsPlayer: -1    # smrt od Grincha
+  killGrinch: 5
+  playerKill: 0            # odměna za zabití hráče (zadání: 0)
+
+grinch:
+  enabled: true
+  health: 100.0
+  damage: 4.0
+  speed: 0.28
+  scale: 1.3
+  firstSpawnSeconds: 15
+  respawnSeconds: 20
+  spawnPoints: []          # prázdné = použijí se spawnPoints arény
+
+database:
+  enabled: true
+  type: sqlite             # sqlite | mysql | mariadb
+  file: santarush.db
+  host: localhost
+  port: 3306
+  database: santarush
+  user: root
+  password: ""
+  poolSize: 6
+  useSsl: false
+
+network:
+  # Co se stane po konci hry:
+  #  - lobbyServer prázdný + shutdownAfterGame false  -> hráči se teleportují do lobby na STEJNÉM serveru
+  #                                                      a další hra se rozjede hned, jakmile je dost hráčů (výchozí)
+  #  - lobbyServer vyplněný                           -> hráči se pošlou na jiný server v proxy
+  #  - shutdownAfterGame true                         -> server se po hře vypne (jednorázová instance)
+  lobbyServer: ""
+  shutdownAfterGame: false

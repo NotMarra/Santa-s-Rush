@@ -1,6 +1,10 @@
 package dev.notmarra.santaRush
 
+import dev.notmarra.santaRush.commands.SantaCommand
+import dev.notmarra.santaRush.database.DatabaseManager
+import dev.notmarra.santaRush.events.GameListener
 import dev.notmarra.santaRush.events.JoinEvent
+import dev.notmarra.santaRush.events.QuitEvent
 import dev.notmarra.santaRush.events.ServerReady
 import dev.notmarra.santaRush.events.SnowballThrow
 import dev.notmarra.santaRush.managers.GameManager
@@ -11,25 +15,45 @@ import org.bukkit.plugin.java.JavaPlugin
 class SantaRush : JavaPlugin() {
     lateinit var configManager: ConfigManager
         private set
+    lateinit var database: DatabaseManager
+        private set
     lateinit var gameManager: GameManager
         private set
-
+    lateinit var snowballs: SnowballThrow
+        private set
 
     val log = SantaLogger(this)
 
     override fun onEnable() {
         log.info("Initializing managers")
         configManager = ConfigManager(this)
+        database = DatabaseManager(this).also { it.connect() }
         gameManager = GameManager(this)
+        snowballs = SnowballThrow(this)
 
         log.info("Initializing listeners")
-        server.pluginManager.registerEvents(ServerReady(this), this)
-        server.pluginManager.registerEvents(JoinEvent(this), this)
-        server.pluginManager.registerEvents(SnowballThrow(this), this)
+        val pm = server.pluginManager
+        pm.registerEvents(ServerReady(this), this)
+        pm.registerEvents(JoinEvent(this), this)
+        pm.registerEvents(QuitEvent(this), this)
+        pm.registerEvents(snowballs, this)
+        pm.registerEvents(GameListener(this), this)
+
+        server.messenger.registerOutgoingPluginChannel(this, "BungeeCord")
+        server.commandMap.register("santarush", SantaCommand(this))
+
+        // plugin načtený za běhu (např. /reload) – ServerLoadEvent už neproběhne
+        // (úloha poběží až v prvním ticku; při normálním startu už ServerLoadEvent hru spustil)
+        server.scheduler.runTask(this, Runnable {
+            if (gameManager.status == dev.notmarra.santaRush.enums.Status.STARTING) gameManager.run()
+        })
+
         log.info("Santa Rush is enabled and ready")
     }
 
     override fun onDisable() {
+        if (::gameManager.isInitialized) gameManager.shutdown()
+        if (::database.isInitialized) database.close()
         log.info("Santa Rush is disabled")
     }
 }

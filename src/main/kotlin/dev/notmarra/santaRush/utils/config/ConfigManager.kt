@@ -1,6 +1,7 @@
 package dev.notmarra.santaRush.utils.config
 
 import dev.notmarra.santaRush.SantaRush
+import org.spongepowered.configurate.kotlin.objectMapperFactory
 import org.spongepowered.configurate.yaml.NodeStyle
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.io.File
@@ -33,7 +34,7 @@ class ConfigManager(private val plugin: SantaRush) {
             val root = loader.load()
             config = root.get(MainConfig::class.java) ?: MainConfig()
         } catch (e: Exception) {
-            plugin.log.severe(e.message)
+            plugin.log.severe("Nepodařilo se načíst config.yml, používám výchozí hodnoty: ${e.message}")
             config = MainConfig()
         }
     }
