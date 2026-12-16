@@ -54,6 +54,24 @@ grinch:
   respawnSeconds: 20
   spawnPoints: []          # prázdné = použijí se spawnPoints arény
 
+# MEGA sněhová koule – odměna za sundání hráče / zabití Grincha.
+# Po použití (pravý klik) začne sněžit koulemi kolem všech ostatních hráčů.
+mega:
+  enabled: true
+  onPlayerKill: true
+  onGrinchKill: true
+  maxStack: 2              # max kusů najednou
+  rainSeconds: 6           # jak dlouho bouře trvá
+  rainRadius: 3.5          # poloměr deště kolem každého cíle
+  ballsPerPulse: 3         # koulí na cíl každých 0,2 s
+  rainDamage: 1.5          # poškození jedné koule deště
+  protectedPlayersIgnored: true
+
+# Texty, které se po startu hry vypíšou do chatu
+info:
+  creators: [ "NotMarra" ]   # autor minihry
+  mapBuilders: [ ]           # autoři map, např. [ "Jméno1", "Jméno2" ] (prázdné = řádek se nezobrazí)
+
 database:
   enabled: true
   type: sqlite             # sqlite | mysql | mariadb

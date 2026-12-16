@@ -24,6 +24,7 @@ import java.util.UUID
 class ScoreboardManager(private val plugin: SantaRush) {
     private companion object {
         const val MAX_LINES = 15
+        const val TITLE_FRAMES = 60
     }
 
     private class Board(val scoreboard: Scoreboard, val objective: Objective, val teams: List<Team>) {
@@ -36,7 +37,9 @@ class ScoreboardManager(private val plugin: SantaRush) {
     private val boards = HashMap<UUID, Board>()
     private val lastTab = HashMap<UUID, Component>()
     private var task: BukkitTask? = null
+    private var titleTask: BukkitTask? = null
     private var frame = 0
+    private var titleFrame = 0
 
     private val gm get() = plugin.gameManager
     private val config get() = plugin.configManager.config
@@ -44,11 +47,26 @@ class ScoreboardManager(private val plugin: SantaRush) {
     fun start() {
         stop()
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { refresh() }, 10L, 5L)
+        // titulek má vlastní, rychlejší task => plynulá animace gradientu
+        titleTask = plugin.server.scheduler.runTaskTimer(plugin, Runnable { animateTitle() }, 10L, 2L)
     }
 
     fun stop() {
         task?.cancel()
         task = null
+        titleTask?.cancel()
+        titleTask = null
+    }
+
+    /** Plynulý gradient: 60 snímků po 2 tickách = 6 s na celý cyklus (phase -1 → 1 se plynule zacyklí). */
+    private fun animateTitle() {
+        titleFrame = (titleFrame + 1) % TITLE_FRAMES
+        val phase = titleFrame * (2.0 / TITLE_FRAMES) - 1.0
+        val title = Msg.parse("<gradient:#ee4c3c:#e1254d:#2ecc71:$phase><bold>❄ SANTA RUSH ❄</bold></gradient>")
+        for (board in boards.values) {
+            board.objective.displayName(title)
+            board.lastTitle = title
+        }
     }
 
     fun create(player: Player) {
@@ -82,13 +100,6 @@ class ScoreboardManager(private val plugin: SantaRush) {
 
     private fun update(player: Player) {
         val board = boards[player.uniqueId] ?: return
-
-        val phase = (frame % 40) / 20.0 - 1.0
-        val title = Msg.parse("<gradient:#ee4c3c:#e1254d:#2ecc71:$phase><bold>❄ SANTA RUSH ❄</bold></gradient>")
-        if (title != board.lastTitle) {
-            board.objective.displayName(title)
-            board.lastTitle = title
-        }
 
         val lines = buildLines(player).take(MAX_LINES)
         for (i in 0 until MAX_LINES) {
@@ -166,7 +177,8 @@ class ScoreboardManager(private val plugin: SantaRush) {
                     add("<yellow>${i + 1}. <white>${Msg.esc(p.name)} <#A08A8A>- <gold>${p.score}")
                 }
                 add()
-                add("<#A08A8A>Další hra za: <white>${gm.endingLeft}s")
+                if (gm.endingLeft > 0) add("<#A08A8A>Další hra za: <white>${gm.endingLeft}s")
+                else add("<yellow>Teleportace do lobby...")
                 add()
                 add(footer)
             }

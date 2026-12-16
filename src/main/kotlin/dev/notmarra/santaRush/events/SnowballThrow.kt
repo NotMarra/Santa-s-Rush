@@ -23,10 +23,24 @@ import org.bukkit.util.Vector
  */
 class SnowballThrow(private val plugin: SantaRush) : Listener {
     private val key = NamespacedKey(plugin, "damage_snowball")
+    private val rainKey = NamespacedKey(plugin, "rain_snowball")
     private val config get() = plugin.configManager.config
 
     fun isMarked(snowball: Snowball): Boolean =
         snowball.persistentDataContainer.has(key, PersistentDataType.BYTE)
+
+    /** Koule z deště od MEGA koule (má i běžnou značku, takže projde stejnou logikou zásahů). */
+    fun isRain(snowball: Snowball): Boolean =
+        snowball.persistentDataContainer.has(rainKey, PersistentDataType.BYTE)
+
+    fun spawnRain(location: Location, velocity: Vector, shooter: Player) {
+        location.world.spawn(location, Snowball::class.java) { s ->
+            s.persistentDataContainer.set(key, PersistentDataType.BYTE, 1)
+            s.persistentDataContainer.set(rainKey, PersistentDataType.BYTE, 1)
+            s.shooter = shooter
+            s.velocity = velocity
+        }
+    }
 
     fun launch(shooter: Player) {
         shooter.launchProjectile(Snowball::class.java, null) { snowball ->
@@ -77,6 +91,7 @@ class SnowballThrow(private val plugin: SantaRush) : Listener {
             event.isCancelled = true
             return
         }
+        if (isRain(snowball)) return
         snowball.persistentDataContainer.set(key, PersistentDataType.BYTE, 1)
         gm.effects.trail(snowball)
     }
@@ -85,6 +100,7 @@ class SnowballThrow(private val plugin: SantaRush) : Listener {
     fun onHit(event: ProjectileHitEvent) {
         val snowball = event.entity as? Snowball ?: return
         if (!isMarked(snowball)) return
-        plugin.gameManager.effects.snowballHit(snowball.location)
+        if (isRain(snowball)) plugin.gameManager.effects.rainHit(snowball.location)
+        else plugin.gameManager.effects.snowballHit(snowball.location)
     }
 }

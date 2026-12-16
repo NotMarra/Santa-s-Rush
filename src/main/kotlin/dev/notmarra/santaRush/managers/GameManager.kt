@@ -244,7 +244,8 @@ class GameManager(private val plugin: SantaRush) {
     }
 
     private fun tickEnding() {
-        endingLeft--
+        // po 0 už neodečítáme – jinak by při čekání na teleport do lobby šel čas do mínusu
+        if (endingLeft > 0) endingLeft--
         if (endingLeft <= 0 && !finishScheduled) {
             finishScheduled = true
             finish()
@@ -287,6 +288,33 @@ class GameManager(private val plugin: SantaRush) {
         gifts.start()
         grinch.start()
         Msg.broadcast("<green>Hra začala! <#A08A8A>Max <yellow>${config.game.maxCarry}</yellow> dárky najednou. Pozor na Grinche!")
+        sendIntro()
+    }
+
+    /** Text po startu hry: o čem hra je, kdo ji vytvořil a kdo postavil mapy. */
+    private fun sendIntro() {
+        val info = config.info
+        val creators = info.creators.joinToString("<#A08A8A>, ") { "<white>${Msg.esc(it)}" }
+        val builders = info.mapBuilders.joinToString("<#A08A8A>, ") { "<white>${Msg.esc(it)}" }
+
+        val lines = mutableListOf<String>()
+        lines += " "
+        lines += "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>═══════ SANTA RUSH ═══════</bold></gradient>"
+        lines += "<#A08A8A>Santa nestíhá rozvoz dárků a potřebuje tvoji pomoc!"
+        lines += "<yellow>▪ <#A08A8A>Sbírej dárky na mapě (max <yellow>${config.game.maxCarry}</yellow> najednou) a odnášej je na <green>doručovací body<#A08A8A>."
+        lines += "<yellow>▪ <#A08A8A>Ostatní hráče sundáváš <aqua>sněhovými koulemi<#A08A8A> – kdo je sundán, upustí dárky."
+        lines += "<yellow>▪ <#A08A8A>Po mapě loví <green>Grinch<#A08A8A>. Když ho porazíš, dostaneš <gold>+${config.points.killGrinch}</gold> ${Msg.points(config.points.killGrinch)}."
+        if (config.mega.enabled && (config.mega.onPlayerKill || config.mega.onGrinchKill)) {
+            lines += "<yellow>▪ <#A08A8A>Za sundání hráče nebo Grinche získáš <aqua>MEGA SNĚHOVOU KOULI<#A08A8A> – spustí sněhovou bouři kolem ostatních."
+        }
+        lines += "<yellow>▪ <#A08A8A>Vyhrává ten, kdo má na konci nejvíc bodů."
+        lines += " "
+        if (info.creators.isNotEmpty()) lines += "<#A08A8A>Minihru vytvořil: $creators"
+        if (info.mapBuilders.isNotEmpty()) lines += "<#A08A8A>Mapy postavil: $builders"
+        lines += "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>═════════════════════════</bold></gradient>"
+        lines += " "
+
+        for (line in lines) Bukkit.broadcast(Msg.parse(line))
     }
 
     // ------------------------------------------------------------------
@@ -320,7 +348,7 @@ class GameManager(private val plugin: SantaRush) {
     }
 
     /** Smrt hráče – nikdy nenecháme proběhnout vanilla smrt, jen "respawn" na místě. */
-    fun handleDeath(victim: Player, killer: Player?, byGrinch: Boolean) {
+    fun handleDeath(victim: Player, killer: Player?, byGrinch: Boolean, viaMega: Boolean = false) {
         if (status != Status.IN_GAME) return
         val profile = get(victim) ?: return
 
@@ -343,6 +371,8 @@ class GameManager(private val plugin: SantaRush) {
                 addScore(kp, config.points.playerKill)
                 killer.playSound(killer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 0.8f)
                 killer.sendActionBar(Msg.parse("<aqua>Trefil jsi hráče <white>$who"))
+                // MEGA koule za sundání hráče (ne za kill z deště, ať se to nezacyklí)
+                if (!viaMega && config.mega.onPlayerKill) plugin.mega.give(killer, "sundání hráče")
             }
             Bukkit.broadcast(Msg.prefixed("<aqua>${Msg.esc(killer.name)} <#A08A8A>sundal sněhem <white>$who <#e1254d>($appliedDelta)"))
         } else {
@@ -391,6 +421,7 @@ class GameManager(private val plugin: SantaRush) {
                 profile.grinch_killed++
                 killer.titleMsg("<green><bold>GRINCH PORAŽEN!", "<gold>+${config.points.killGrinch} ${Msg.points(config.points.killGrinch)}", 100, 1800, 400)
                 killer.playSound(killer.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
+                if (config.mega.onGrinchKill) plugin.mega.give(killer, "porážku Grinche")
             }
             Bukkit.broadcast(Msg.prefixed("<gold>${Msg.esc(killer.name)} <#A08A8A>porazil <green>Grinche<#A08A8A>! <yellow>+${config.points.killGrinch}"))
         } else {
@@ -428,6 +459,7 @@ class GameManager(private val plugin: SantaRush) {
         finishScheduled = false
         gifts.stop()
         grinch.stop()
+        plugin.mega.stop()
         effects.clearMarkers()
 
         val ranking = ranking()
@@ -493,6 +525,7 @@ class GameManager(private val plugin: SantaRush) {
     fun resetGame() {
         gifts.stop()
         grinch.stop()
+        plugin.mega.stop()
         effects.clearMarkers()
         players.keys.removeIf { Bukkit.getPlayer(it) == null }
         status = Status.WAITING
@@ -568,6 +601,7 @@ class GameManager(private val plugin: SantaRush) {
         loopTask = null
         gifts.stop()
         grinch.stop()
+        plugin.mega.stop()
         effects.stop()
         board.stop()
 

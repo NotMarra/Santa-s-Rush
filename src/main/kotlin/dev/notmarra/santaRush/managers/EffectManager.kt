@@ -128,6 +128,20 @@ class EffectManager(private val plugin: SantaRush) {
         w.playSound(loc, Sound.BLOCK_SNOW_BREAK, 1f, 1.2f)
     }
 
+    /** Lehký efekt pro kapku deště (jich je hodně, tak bez zvuku). */
+    fun rainHit(loc: Location) {
+        loc.world?.spawnParticle(Particle.SNOWFLAKE, loc, 5, 0.1, 0.1, 0.1, 0.03)
+    }
+
+    fun megaActivate(loc: Location) {
+        val w = loc.world ?: return
+        val up = loc.clone().add(0.0, 1.0, 0.0)
+        w.spawnParticle(Particle.SNOWFLAKE, up, 80, 0.6, 0.8, 0.6, 0.15)
+        w.spawnParticle(Particle.END_ROD, up, 25, 0.5, 0.8, 0.5, 0.08)
+        w.playSound(loc, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.6f)
+        w.playSound(loc, Sound.BLOCK_GLASS_BREAK, 1f, 0.5f)
+    }
+
     fun grinchDeathEffect(loc: Location) {
         val w = loc.world ?: return
         val up = loc.clone().add(0.0, 1.0, 0.0)

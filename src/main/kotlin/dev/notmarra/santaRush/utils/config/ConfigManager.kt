@@ -44,6 +44,8 @@ class ConfigManager(private val plugin: SantaRush) {
         val grinch = root.node("grinch")
         val database = root.node("database")
         val network = root.node("network")
+        val mega = root.node("mega")
+        val info = root.node("info")
 
         return MainConfig(
             debug = root.node("debug").getBoolean(defaults.debug),
@@ -102,7 +104,29 @@ class ConfigManager(private val plugin: SantaRush) {
                 lobbyServer = network.node("lobbyServer").getString(defaults.network.lobbyServer),
                 shutdownAfterGame = network.node("shutdownAfterGame").getBoolean(defaults.network.shutdownAfterGame),
             ),
+            mega = MegaSettings(
+                enabled = mega.node("enabled").getBoolean(defaults.mega.enabled),
+                onPlayerKill = mega.node("onPlayerKill").getBoolean(defaults.mega.onPlayerKill),
+                onGrinchKill = mega.node("onGrinchKill").getBoolean(defaults.mega.onGrinchKill),
+                maxStack = mega.node("maxStack").getInt(defaults.mega.maxStack).coerceIn(1, 64),
+                rainSeconds = mega.node("rainSeconds").getInt(defaults.mega.rainSeconds).coerceAtLeast(1),
+                rainRadius = mega.node("rainRadius").getDouble(defaults.mega.rainRadius).coerceAtLeast(0.5),
+                ballsPerPulse = mega.node("ballsPerPulse").getInt(defaults.mega.ballsPerPulse).coerceIn(1, 20),
+                rainDamage = mega.node("rainDamage").getDouble(defaults.mega.rainDamage),
+                protectedPlayersIgnored = mega.node("protectedPlayersIgnored").getBoolean(defaults.mega.protectedPlayersIgnored),
+            ),
+            info = InfoSettings(
+                creators = parseStrings(info.node("creators"), defaults.info.creators),
+                mapBuilders = parseStrings(info.node("mapBuilders"), defaults.info.mapBuilders),
+            ),
         )
+    }
+
+    /** Seznam textů; když klíč v configu chybí, použijí se výchozí hodnoty. */
+    private fun parseStrings(node: ConfigurationNode, default: List<String>): List<String> {
+        if (node.virtual()) return default
+        if (node.isList) return node.childrenList().mapNotNull { it.string?.takeIf { s -> s.isNotBlank() } }
+        return node.string?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: default
     }
 
     private fun parsePositions(node: ConfigurationNode): List<Position> {

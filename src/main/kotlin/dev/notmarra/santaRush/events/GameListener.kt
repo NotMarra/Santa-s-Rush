@@ -153,6 +153,7 @@ class GameListener(private val plugin: SantaRush) : Listener {
 
         var attacker: Player? = null
         var byGrinch = false
+        var viaMega = false
         val damager = e.damager
         when {
             damager is Snowball && plugin.snowballs.isMarked(damager) -> {
@@ -162,7 +163,8 @@ class GameListener(private val plugin: SantaRush) : Listener {
                     return
                 }
                 attacker = shooter
-                e.damage = cfg.game.snowballDamage
+                viaMega = plugin.snowballs.isRain(damager)
+                e.damage = if (viaMega) cfg.mega.rainDamage else cfg.game.snowballDamage
             }
             gm.grinch.isGrinch(damager) -> {
                 byGrinch = true
@@ -176,7 +178,7 @@ class GameListener(private val plugin: SantaRush) : Listener {
 
         if (victim.health - e.finalDamage <= 0.0) {
             e.isCancelled = true
-            gm.handleDeath(victim, attacker, byGrinch)
+            gm.handleDeath(victim, attacker, byGrinch, viaMega)
         }
     }
 
@@ -201,7 +203,7 @@ class GameListener(private val plugin: SantaRush) : Listener {
             e.isCancelled = true
             return
         }
-        if (damager is Snowball) e.damage = cfg.game.snowballDamage
+        if (damager is Snowball) e.damage = if (plugin.snowballs.isRain(damager)) cfg.mega.rainDamage else cfg.game.snowballDamage
         gm.grinch.recordDamage(attacker)
     }
 

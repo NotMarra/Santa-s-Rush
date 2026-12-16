@@ -4,6 +4,7 @@ import dev.notmarra.santaRush.commands.SantaCommand
 import dev.notmarra.santaRush.database.DatabaseManager
 import dev.notmarra.santaRush.events.GameListener
 import dev.notmarra.santaRush.events.JoinEvent
+import dev.notmarra.santaRush.events.MegaSnowball
 import dev.notmarra.santaRush.events.QuitEvent
 import dev.notmarra.santaRush.events.ServerReady
 import dev.notmarra.santaRush.events.SnowballThrow
@@ -21,6 +22,8 @@ class SantaRush : JavaPlugin() {
         private set
     lateinit var snowballs: SnowballThrow
         private set
+    lateinit var mega: MegaSnowball
+        private set
 
     val log = SantaLogger(this)
 
@@ -30,6 +33,7 @@ class SantaRush : JavaPlugin() {
         database = DatabaseManager(this).also { it.connect() }
         gameManager = GameManager(this)
         snowballs = SnowballThrow(this)
+        mega = MegaSnowball(this)
 
         log.info("Initializing listeners")
         val pm = server.pluginManager
@@ -37,6 +41,7 @@ class SantaRush : JavaPlugin() {
         pm.registerEvents(JoinEvent(this), this)
         pm.registerEvents(QuitEvent(this), this)
         pm.registerEvents(snowballs, this)
+        pm.registerEvents(mega, this)
         pm.registerEvents(GameListener(this), this)
 
         server.messenger.registerOutgoingPluginChannel(this, "BungeeCord")

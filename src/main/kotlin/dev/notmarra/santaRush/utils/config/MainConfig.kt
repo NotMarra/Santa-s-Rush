@@ -17,6 +17,8 @@ data class MainConfig(
     val grinch: GrinchSettings = GrinchSettings(),
     val database: DatabaseSettings = DatabaseSettings(),
     val network: NetworkSettings = NetworkSettings(),
+    val mega: MegaSettings = MegaSettings(),
+    val info: InfoSettings = InfoSettings(),
 )
 
 @ConfigSerializable
@@ -88,4 +90,23 @@ data class DatabaseSettings(
 data class NetworkSettings(
     val lobbyServer: String = "",             // název serveru v proxy (Velocity/Bungee); prázdné = nikam neposílat
     val shutdownAfterGame: Boolean = false,   // bezstavový režim: po hře se server vypne (restart řeší orchestrátor)
+)
+
+@ConfigSerializable
+data class MegaSettings(
+    val enabled: Boolean = true,
+    val onPlayerKill: Boolean = true,     // odměna za sundání hráče
+    val onGrinchKill: Boolean = true,     // odměna za zabití Grincha
+    val maxStack: Int = 2,                // kolik mega koulí může hráč mít najednou
+    val rainSeconds: Int = 6,             // jak dlouho sněží
+    val rainRadius: Double = 3.5,         // poloměr kolem každého cíle
+    val ballsPerPulse: Int = 3,           // koulí na cíl a pulz (pulz = 4 ticky)
+    val rainDamage: Double = 1.5,         // poškození jedné koule deště
+    val protectedPlayersIgnored: Boolean = true,
+)
+
+@ConfigSerializable
+data class InfoSettings(
+    val creators: List<String> = listOf("NotMarra"),   // kdo minihru vytvořil
+    val mapBuilders: List<String> = listOf(),          // kdo postavil mapy (prázdné = řádek se nezobrazí)
 )
