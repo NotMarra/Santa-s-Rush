@@ -185,14 +185,15 @@ class GrinchManager(private val plugin: SantaRush) {
         plugin.log.debug("Grinch spawned at $loc")
     }
 
-    private fun arenaWorld() = Bukkit.getWorld(config.world)
+    private fun arenaWorld() = gm.arenaWorld()
+        ?: Bukkit.getWorld(config.world)
         ?: gm.activePlayers().firstOrNull()?.world
         ?: Bukkit.getWorlds().firstOrNull()?.also {
             plugin.log.warn("Svět '${config.world}' nebyl nalezen. Používám fallback svět '${it.name}'.")
         }
 
     private fun spawnPoints(world: World): List<Location> {
-        val configured = config.grinch.spawnPoints.ifEmpty { config.spawnPoints }.map { it.toLocation(world) }
+        val configured = gm.grinchSpawnLocations()
         if (configured.isNotEmpty()) return configured
         plugin.log.warn("Chybí grinch.spawnPoints i spawnPoints. Používám world spawn.")
         return listOf(world.spawnLocation)

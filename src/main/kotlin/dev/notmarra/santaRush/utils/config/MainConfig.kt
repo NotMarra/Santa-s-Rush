@@ -19,6 +19,7 @@ data class MainConfig(
     val network: NetworkSettings = NetworkSettings(),
     val mega: MegaSettings = MegaSettings(),
     val info: InfoSettings = InfoSettings(),
+    val voting: VotingSettings = VotingSettings(),
 )
 
 @ConfigSerializable
@@ -49,6 +50,9 @@ data class GameSettings(
     val snowballMax: Int = 16,
     val snowballRefillSeconds: Int = 3,
     val respawnProtectionSeconds: Int = 3,
+    val activeDeliveryPoints: Int = 2,       // kolik doručovacích bodů je aktivních najednou (výchozí pro mapy)
+    val deliveryRotateSeconds: Int = 30,     // po kolika sekundách se aktivní body přelosují (0 = nikdy)
+    val moveAfterDelivery: Boolean = true,   // po doručení se daný bod přesune jinam
 )
 
 @ConfigSerializable
@@ -109,4 +113,10 @@ data class MegaSettings(
 data class InfoSettings(
     val creators: List<String> = listOf("NotMarra"),   // kdo minihru vytvořil
     val mapBuilders: List<String> = listOf(),          // kdo postavil mapy (prázdné = řádek se nezobrazí)
+)
+
+@ConfigSerializable
+data class VotingSettings(
+    val enabled: Boolean = true,
+    val closeSeconds: Int = 15,   // kolik sekund před startem se hlasování uzavře a mapa se začne načítat
 )

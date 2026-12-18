@@ -3,7 +3,9 @@ package dev.notmarra.santaRush.managers
 import dev.notmarra.santaRush.SantaRush
 import dev.notmarra.santaRush.enums.Status
 import dev.notmarra.santaRush.enums.Teams
+import dev.notmarra.santaRush.models.Arena
 import dev.notmarra.santaRush.models.InGameProfile
+import dev.notmarra.santaRush.models.MapDefinition
 import dev.notmarra.santaRush.models.PlayerProfile
 import dev.notmarra.santaRush.utils.Msg
 import dev.notmarra.santaRush.utils.say
@@ -14,6 +16,7 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.Sound
+import org.bukkit.World
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffect
@@ -43,6 +46,17 @@ class GameManager(private val plugin: SantaRush) {
         private set
     var endingLeft: Int = 0
         private set
+
+    /** Aktuální aréna (mapa + svět). Null v lobby, než skončí hlasování a mapa se načte. */
+    var arena: Arena? = null
+        private set
+    var chosenMap: MapDefinition? = null
+        private set
+    var voteClosed = false
+        private set
+    private var prepGen = 0
+    private var prepFailed = false
+    private var forceStart = false
 
     private var gameSeconds = 0
     private var loopTask: BukkitTask? = null
@@ -108,7 +122,12 @@ class GameManager(private val plugin: SantaRush) {
             player.gameMode = GameMode.ADVENTURE
             lobbyLocation()?.let { player.teleport(it) }
         }
-        if (status == Status.WAITING) giveLobbyToggleItem(player)
+        if (status == Status.WAITING) {
+            giveLobbyToggleItem(player)
+            if (plugin.maps.votingEnabled() && !voteClosed) {
+                player.say("<#A08A8A>Hlasuj o mapu: <yellow>/santa vote<#A08A8A> nebo klikni na <aqua>mapu<#A08A8A> v hotbaru.")
+            }
+        }
 
         board.create(player)
         val count = Bukkit.getOnlinePlayers().size
@@ -166,10 +185,24 @@ class GameManager(private val plugin: SantaRush) {
 
     fun lobbyLocation(): Location? = Bukkit.getWorld(config.world)?.let { config.lobby.toLocation(it) }
 
+    fun arenaWorld(): World? = arena?.world
+
+    fun spawnLocations(): List<Location> = arena?.let { a -> a.map.spawnPoints.map { it.toLocation(a.world) } } ?: emptyList()
+
+    fun giftSpawnLocations(): List<Location> = arena?.let { a ->
+        a.map.giftsSpawn.ifEmpty { a.map.spawnPoints }.map { it.toLocation(a.world) }
+    } ?: emptyList()
+
+    fun deliveryLocations(): List<Location> = arena?.let { a -> a.map.deliveryPoints.map { it.toLocation(a.world) } } ?: emptyList()
+
+    fun grinchSpawnLocations(): List<Location> = arena?.let { a ->
+        a.map.grinchSpawnPoints.ifEmpty { a.map.spawnPoints }.map { it.toLocation(a.world) }
+    } ?: emptyList()
+
     /** Vybere spawn; pokud je zadáno [avoid], tak ten nejvzdálenější od těchto bodů. */
     fun pickSpawn(avoid: Collection<Location> = emptyList()): Location? {
-        val world = Bukkit.getWorld(config.world) ?: return null
-        val spawns = config.spawnPoints.map { it.toLocation(world) }
+        val world = arenaWorld() ?: return lobbyLocation()
+        val spawns = spawnLocations()
         if (spawns.isEmpty()) return lobbyLocation()
         val others = avoid.filter { it.world == world }
         if (others.isEmpty()) return spawns.random()
@@ -203,14 +236,16 @@ class GameManager(private val plugin: SantaRush) {
     }
 
     private fun tickWaiting() {
-        if (activePlayers().size < config.game.minPlayers) {
+        if (!forceStart && activePlayers().size < config.game.minPlayers) {
             timeToStart = config.game.countdown
+            if (voteClosed) reopenVoting() // hráči odešli – znovu otevřeme hlasování a uvolníme mapu
             return
         }
         checkFullServer()
         if (timeToStart > 0) timeToStart--
 
         val t = timeToStart
+        if (!voteClosed && t <= config.voting.closeSeconds) closeVoting()
         if (t in setOf(60, 30, 20, 15, 10) || t in 1..5) {
             Msg.broadcast("<yellow>Hra začíná za <gold>$t</gold> ${Msg.seconds(t)}!")
             for (p in Bukkit.getOnlinePlayers()) {
@@ -218,7 +253,80 @@ class GameManager(private val plugin: SantaRush) {
                 if (t <= 5) p.titleMsg("<gold><bold>$t", "<#A08A8A>Připrav se!", 0, 900, 100)
             }
         }
-        if (t <= 0) startGame()
+        if (t <= 0) {
+            when {
+                arena != null -> startGame()
+                prepFailed -> {
+                    Msg.broadcast("<#e1254d>Mapu se nepodařilo načíst, losuji jinou.")
+                    timeToStart = maxOf(config.voting.closeSeconds, 5) + 1
+                    reopenVoting()
+                }
+                else -> Bukkit.getOnlinePlayers().forEach { it.sendActionBar(Msg.parse("<yellow>Načítám mapu...")) }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // hlasování o mapě / příprava arény
+    // ------------------------------------------------------------------
+
+    private fun closeVoting() {
+        voteClosed = true
+        val maps = plugin.maps
+        val counts = maps.voteCounts()
+        val winner = maps.resolveWinner()
+        chosenMap = winner
+
+        maps.closeGuis()
+        for (p in Bukkit.getOnlinePlayers()) {
+            if (maps.isVoteItem(p.inventory.getItem(MapManager.VOTE_SLOT))) p.inventory.setItem(MapManager.VOTE_SLOT, null)
+        }
+        if (maps.votingEnabled()) {
+            val n = counts[winner.id] ?: 0
+            Msg.broadcast("<green>Hlasování skončilo! <#A08A8A>Hraje se mapa <yellow>${Msg.esc(winner.displayName)}<#A08A8A> ($n ${Msg.plural(n, "hlas", "hlasy", "hlasů")}).")
+        }
+
+        val gen = ++prepGen
+        prepFailed = false
+        maps.prepare(winner) { a ->
+            if (gen != prepGen || status != Status.WAITING) { // mezitím se hlasování znovu otevřelo
+                a?.let { maps.release(it) }
+                return@prepare
+            }
+            if (a == null) {
+                maps.markFailed(winner.id)
+                prepFailed = true
+            } else arena = a
+        }
+    }
+
+    private fun reopenVoting() {
+        prepGen++
+        arena?.let { plugin.maps.release(it) }
+        arena = null
+        chosenMap = null
+        voteClosed = false
+        prepFailed = false
+        Bukkit.getOnlinePlayers().forEach { giveLobbyToggleItem(it) }
+    }
+
+    private fun releaseArena() {
+        prepGen++
+        arena?.let { plugin.maps.release(it) }
+        arena = null
+        chosenMap = null
+        voteClosed = false
+        prepFailed = false
+        forceStart = false
+        plugin.maps.clearVotes()
+    }
+
+    /** Admin /santa forcestart – hra se spustí, jakmile je načtená mapa (bez ohledu na počet hráčů). */
+    fun requestForceStart(): Boolean {
+        if (status != Status.WAITING) return false
+        forceStart = true
+        timeToStart = 0
+        return true
     }
 
     private fun checkFullServer() {
@@ -254,13 +362,17 @@ class GameManager(private val plugin: SantaRush) {
 
     fun startGame() {
         if (status != Status.WAITING) return
+        if (arena == null) {
+            plugin.log.warn("startGame bez připravené mapy – čekám.")
+            return
+        }
         status = Status.IN_GAME
+        forceStart = false
         timeLeft = config.game.gameDuration
         gameSeconds = 0
         finishScheduled = false
 
-        val world = Bukkit.getWorld(config.world)
-        val spawns = if (world != null) config.spawnPoints.map { it.toLocation(world) }.shuffled() else emptyList()
+        val spawns = spawnLocations().shuffled()
         val protectUntil = System.currentTimeMillis() + config.game.respawnProtectionSeconds * 1000L
 
         var i = 0
@@ -295,13 +407,15 @@ class GameManager(private val plugin: SantaRush) {
     private fun sendIntro() {
         val info = config.info
         val creators = info.creators.joinToString("<#A08A8A>, ") { "<white>${Msg.esc(it)}" }
-        val builders = info.mapBuilders.joinToString("<#A08A8A>, ") { "<white>${Msg.esc(it)}" }
+        val map = arena?.map
+        val builderNames = map?.builders.orEmpty().ifEmpty { info.mapBuilders }
+        val builders = builderNames.joinToString("<#A08A8A>, ") { "<white>${Msg.esc(it)}" }
 
         val lines = mutableListOf<String>()
         lines += " "
         lines += "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>═══════ SANTA RUSH ═══════</bold></gradient>"
         lines += "<#A08A8A>Santa nestíhá rozvoz dárků a potřebuje tvoji pomoc!"
-        lines += "<yellow>▪ <#A08A8A>Sbírej dárky na mapě (max <yellow>${config.game.maxCarry}</yellow> najednou) a odnášej je na <green>doručovací body<#A08A8A>."
+        lines += "<yellow>▪ <#A08A8A>Sbírej dárky na mapě (max <yellow>${config.game.maxCarry}</yellow> najednou) a odnášej je na <green>doručovací body<#A08A8A> (ty se náhodně přesouvají)."
         lines += "<yellow>▪ <#A08A8A>Ostatní hráče sundáváš <aqua>sněhovými koulemi<#A08A8A> – kdo je sundán, upustí dárky."
         lines += "<yellow>▪ <#A08A8A>Po mapě loví <green>Grinch<#A08A8A>. Když ho porazíš, dostaneš <gold>+${config.points.killGrinch}</gold> ${Msg.points(config.points.killGrinch)}."
         if (config.mega.enabled && (config.mega.onPlayerKill || config.mega.onGrinchKill)) {
@@ -310,7 +424,8 @@ class GameManager(private val plugin: SantaRush) {
         lines += "<yellow>▪ <#A08A8A>Vyhrává ten, kdo má na konci nejvíc bodů."
         lines += " "
         if (info.creators.isNotEmpty()) lines += "<#A08A8A>Minihru vytvořil: $creators"
-        if (info.mapBuilders.isNotEmpty()) lines += "<#A08A8A>Mapy postavil: $builders"
+        if (map != null && plugin.maps.maps.isNotEmpty()) lines += "<#A08A8A>Mapa: <yellow>${Msg.esc(map.displayName)}"
+        if (builderNames.isNotEmpty()) lines += "<#A08A8A>Autoři mapy: $builders"
         lines += "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>═════════════════════════</bold></gradient>"
         lines += " "
 
@@ -542,6 +657,8 @@ class GameManager(private val plugin: SantaRush) {
             lobbyLocation()?.let { p.teleport(it) }
             p.titleMsg("<green><bold>Další hra se chystá", "<#A08A8A>Čekáme na hráče v lobby", 200, 2000, 400)
         }
+        releaseArena() // hráči už jsou v lobby – dočasný svět se uvolní a smaže
+        Bukkit.getOnlinePlayers().forEach { giveLobbyToggleItem(it) }
         Msg.broadcast("<green>Vítejte zpět v lobby! <#A08A8A>Další hra začne, jakmile bude dost hráčů (<yellow>${config.game.minPlayers}</yellow>).")
     }
 
@@ -580,6 +697,7 @@ class GameManager(private val plugin: SantaRush) {
             meta.persistentDataContainer.set(spectateItemKey, PersistentDataType.BYTE, 1)
         }
         player.inventory.setItem(4, item)
+        if (plugin.maps.votingEnabled() && !voteClosed) player.inventory.setItem(MapManager.VOTE_SLOT, plugin.maps.createVoteItem())
     }
 
     private fun addScore(profile: InGameProfile, delta: Int): Int {
@@ -604,6 +722,8 @@ class GameManager(private val plugin: SantaRush) {
         plugin.mega.stop()
         effects.stop()
         board.stop()
+        arena?.let { plugin.maps.release(it, sync = true) }
+        arena = null
 
         if (status == Status.IN_GAME) {
             // server se vypíná uprostřed hry: uložíme aspoň doručené dárky / zabití (bez výhry/prohry)

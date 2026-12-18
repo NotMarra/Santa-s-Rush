@@ -1,4 +1,7 @@
 debug: true
+
+# Svět LOBBY (a pozice lobby níže). Arény jsou samostatné světy ve složce plugins/SantaRush/maps/<id>/.
+# Když ve složce maps/ žádná mapa není, hraje se v tomto světě podle spawnPoints/giftsSpawn/deliveryPoints níže (starý režim).
 world: world
 
 # Klíče jsou camelCase (musí odpovídat polím v MainConfig.kt)
@@ -36,6 +39,10 @@ game:
   snowballMax: 16
   snowballRefillSeconds: 3
   respawnProtectionSeconds: 3
+  # výchozí hodnoty pro mapy (každá mapa je může přepsat v map.yml)
+  activeDeliveryPoints: 2      # kolik doručovacích bodů je aktivních najednou
+  deliveryRotateSeconds: 30    # po kolika s se aktivní body přelosují (0 = nikdy)
+  moveAfterDelivery: true      # po doručení se použitý bod přesune jinam
 
 points:
   delivery: 1              # za každý doručený dárek
@@ -53,6 +60,11 @@ grinch:
   firstSpawnSeconds: 15
   respawnSeconds: 20
   spawnPoints: []          # prázdné = použijí se spawnPoints arény
+
+# Hlasování o mapě (když je ve složce maps/ víc než jedna mapa)
+voting:
+  enabled: true
+  closeSeconds: 15             # hlasování se uzavře X s před startem, mapa se začne načítat
 
 # MEGA sněhová koule – odměna za sundání hráče / zabití Grincha.
 # Po použití (pravý klik) začne sněžit koulemi kolem všech ostatních hráčů.

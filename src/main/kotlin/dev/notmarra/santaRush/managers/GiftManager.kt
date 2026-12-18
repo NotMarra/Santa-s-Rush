@@ -8,6 +8,7 @@ import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.Particle
+import org.bukkit.Sound
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -39,7 +40,9 @@ class GiftManager(private val plugin: SantaRush) {
     private var task: BukkitTask? = null
     private var tickCount = 0
     private var spawnTimer = 0
-    private var deliveryLocs: List<Location> = emptyList()
+    private var deliveryPool: List<Location> = emptyList()   // všechny body mapy
+    private var deliveryLocs: List<Location> = emptyList()   // právě aktivní body
+    private var rotateTimer = 0
 
     val headItem: ItemStack by lazy {
         val item = ItemStack(Material.PLAYER_HEAD)
@@ -54,7 +57,9 @@ class GiftManager(private val plugin: SantaRush) {
     fun start() {
         stop()
         val world = arenaWorld() ?: return
-        deliveryLocs = deliveryPoints(world)
+        deliveryPool = deliveryPoints(world)
+        deliveryLocs = pickActive(emptyList())
+        rotateTimer = 0
         gm.effects.spawnMarkers(deliveryLocs)
         repeat(config.game.maxGiftsOnMap) { spawnSlotGift(silent = true) }
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 2L, 2L)
@@ -105,14 +110,46 @@ class GiftManager(private val plugin: SantaRush) {
         }
     }
 
-    private fun arenaWorld() = Bukkit.getWorld(config.world)
+    // ---------- náhodné doručovací body ----------
+
+    private fun activeCount(): Int {
+        val want = gm.arena?.map?.activeDeliveryPoints ?: config.game.activeDeliveryPoints
+        return want.coerceIn(1, deliveryPool.size.coerceAtLeast(1))
+    }
+
+    /** Vylosuje aktivní body; přednost mají ty, které předtím aktivní nebyly. */
+    private fun pickActive(previous: List<Location>): List<Location> {
+        val fresh = deliveryPool.filter { it !in previous }.shuffled()
+        val rest = deliveryPool.filter { it in previous }.shuffled()
+        return (fresh + rest).take(activeCount())
+    }
+
+    private fun rotateAll() {
+        deliveryLocs = pickActive(deliveryLocs)
+        gm.effects.spawnMarkers(deliveryLocs)
+        Msg.broadcast("<yellow>Doručovací body se přesunuly! <#A08A8A>Sleduj nové značky.")
+        for (p in gm.activePlayers()) p.playSound(p.location, Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.2f)
+    }
+
+    /** Po doručení se použitý bod přesune na jiný (neaktivní) bod mapy. */
+    private fun replaceDelivered(point: Location) {
+        if (gm.arena?.map?.moveAfterDelivery == false) return
+        val candidates = deliveryPool.filter { it !in deliveryLocs }
+        if (candidates.isEmpty()) return
+        val replacement = candidates.random()
+        deliveryLocs = deliveryLocs.map { if (it == point) replacement else it }
+        gm.effects.spawnMarkers(deliveryLocs)
+    }
+
+    private fun arenaWorld() = gm.arenaWorld()
+        ?: Bukkit.getWorld(config.world)
         ?: gm.activePlayers().firstOrNull()?.world
         ?: Bukkit.getWorlds().firstOrNull()?.also {
             plugin.log.warn("Svět '${config.world}' nebyl nalezen. Používám fallback svět '${it.name}'.")
         }
 
     private fun spawnPoints(world: org.bukkit.World): List<Location> {
-        val configured = config.giftsSpawn.ifEmpty { config.spawnPoints }.map { it.toLocation(world) }
+        val configured = gm.giftSpawnLocations()
         if (configured.isNotEmpty()) return configured
         val base = world.spawnLocation.clone().add(0.0, 0.5, 0.0)
         plugin.log.warn("Chybí giftsSpawn i spawnPoints. Používám fallback body okolo world spawn.")
@@ -123,7 +160,7 @@ class GiftManager(private val plugin: SantaRush) {
     }
 
     private fun deliveryPoints(world: org.bukkit.World): List<Location> {
-        val configured = config.deliveryPoints.map { it.toLocation(world) }
+        val configured = gm.deliveryLocations()
         if (configured.isNotEmpty()) return configured
         val fallback = spawnPoints(world).map { it.clone() }
         plugin.log.warn("Chybí deliveryPoints. Používám body gifts/spawn jako fallback doručovacích míst.")
@@ -206,10 +243,20 @@ class GiftManager(private val plugin: SantaRush) {
                 dx * dx + dz * dz <= dr2 && abs(pl.y - d.y) <= 3.0
             } ?: continue
             gm.deliver(p, profile, point)
+            replaceDelivered(point)
         }
 
         // doplňování dárků na mapu (1× za sekundu)
         if (tickCount % 10 == 0) {
+            val rotate = gm.arena?.map?.deliveryRotateSeconds ?: config.game.deliveryRotateSeconds
+            if (rotate > 0 && deliveryPool.size > deliveryLocs.size) {
+                rotateTimer++
+                if (rotateTimer >= rotate) {
+                    rotateTimer = 0
+                    rotateAll()
+                }
+            }
+
             val slotCount = gifts.count { it.slot != null }
             if (slotCount < config.game.maxGiftsOnMap) {
                 spawnTimer++

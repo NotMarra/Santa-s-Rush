@@ -46,6 +46,7 @@ class ConfigManager(private val plugin: SantaRush) {
         val network = root.node("network")
         val mega = root.node("mega")
         val info = root.node("info")
+        val voting = root.node("voting")
 
         return MainConfig(
             debug = root.node("debug").getBoolean(defaults.debug),
@@ -70,6 +71,9 @@ class ConfigManager(private val plugin: SantaRush) {
                 snowballMax = game.node("snowballMax").getInt(defaults.game.snowballMax),
                 snowballRefillSeconds = game.node("snowballRefillSeconds").getInt(defaults.game.snowballRefillSeconds),
                 respawnProtectionSeconds = game.node("respawnProtectionSeconds").getInt(defaults.game.respawnProtectionSeconds),
+                activeDeliveryPoints = game.node("activeDeliveryPoints").getInt(defaults.game.activeDeliveryPoints).coerceAtLeast(1),
+                deliveryRotateSeconds = game.node("deliveryRotateSeconds").getInt(defaults.game.deliveryRotateSeconds).coerceAtLeast(0),
+                moveAfterDelivery = game.node("moveAfterDelivery").getBoolean(defaults.game.moveAfterDelivery),
             ),
             points = PointsSettings(
                 delivery = points.node("delivery").getInt(defaults.points.delivery),
@@ -119,17 +123,21 @@ class ConfigManager(private val plugin: SantaRush) {
                 creators = parseStrings(info.node("creators"), defaults.info.creators),
                 mapBuilders = parseStrings(info.node("mapBuilders"), defaults.info.mapBuilders),
             ),
+            voting = VotingSettings(
+                enabled = voting.node("enabled").getBoolean(defaults.voting.enabled),
+                closeSeconds = voting.node("closeSeconds").getInt(defaults.voting.closeSeconds).coerceAtLeast(0),
+            ),
         )
     }
 
     /** Seznam textů; když klíč v configu chybí, použijí se výchozí hodnoty. */
-    private fun parseStrings(node: ConfigurationNode, default: List<String>): List<String> {
+    fun parseStrings(node: ConfigurationNode, default: List<String>): List<String> {
         if (node.virtual()) return default
         if (node.isList) return node.childrenList().mapNotNull { it.string?.takeIf { s -> s.isNotBlank() } }
         return node.string?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: default
     }
 
-    private fun parsePositions(node: ConfigurationNode): List<Position> {
+    fun parsePositions(node: ConfigurationNode): List<Position> {
         if (!node.isList) return emptyList()
         return node.childrenList().mapNotNull { parsePositionOrNull(it) }
     }

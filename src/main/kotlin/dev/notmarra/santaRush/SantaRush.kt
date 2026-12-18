@@ -9,6 +9,7 @@ import dev.notmarra.santaRush.events.QuitEvent
 import dev.notmarra.santaRush.events.ServerReady
 import dev.notmarra.santaRush.events.SnowballThrow
 import dev.notmarra.santaRush.managers.GameManager
+import dev.notmarra.santaRush.managers.MapManager
 import dev.notmarra.santaRush.utils.SantaLogger
 import dev.notmarra.santaRush.utils.config.ConfigManager
 import org.bukkit.plugin.java.JavaPlugin
@@ -17,6 +18,8 @@ class SantaRush : JavaPlugin() {
     lateinit var configManager: ConfigManager
         private set
     lateinit var database: DatabaseManager
+        private set
+    lateinit var maps: MapManager
         private set
     lateinit var gameManager: GameManager
         private set
@@ -31,6 +34,9 @@ class SantaRush : JavaPlugin() {
         log.info("Initializing managers")
         configManager = ConfigManager(this)
         database = DatabaseManager(this).also { it.connect() }
+        maps = MapManager(this)
+        maps.load()
+        maps.cleanupLeftovers()
         gameManager = GameManager(this)
         snowballs = SnowballThrow(this)
         mega = MegaSnowball(this)
@@ -42,6 +48,7 @@ class SantaRush : JavaPlugin() {
         pm.registerEvents(QuitEvent(this), this)
         pm.registerEvents(snowballs, this)
         pm.registerEvents(mega, this)
+        pm.registerEvents(maps, this)
         pm.registerEvents(GameListener(this), this)
 
         server.messenger.registerOutgoingPluginChannel(this, "BungeeCord")

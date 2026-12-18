@@ -7,6 +7,8 @@ import dev.notmarra.santaRush.utils.Msg
 import io.papermc.paper.chat.ChatRenderer
 import io.papermc.paper.event.player.AsyncChatEvent
 import org.bukkit.GameMode
+import org.bukkit.entity.ArmorStand
+import org.bukkit.entity.Hanging
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.entity.Snowball
@@ -17,6 +19,9 @@ import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.event.hanging.HangingBreakByEntityEvent
+import org.bukkit.event.hanging.HangingBreakEvent
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDeathEvent
@@ -74,12 +79,27 @@ class GameListener(private val plugin: SantaRush) : Listener {
     @EventHandler
     fun onPickup(e: EntityPickupItemEvent) { if (e.entity is Player) e.isCancelled = true }
 
+    // armor standy a rámečky v mapě se nesmí rozbít, otočit ani okrást (ani sněhovou koulí)
+    @EventHandler
+    fun onArmorStandManipulate(e: PlayerArmorStandManipulateEvent) { if (!bypass(e.player)) e.isCancelled = true }
+
+    @EventHandler
+    fun onHangingBreak(e: HangingBreakEvent) {
+        val remover = (e as? HangingBreakByEntityEvent)?.remover
+        if (remover is Player && bypass(remover)) return
+        e.isCancelled = true
+    }
+
     @EventHandler
     fun onInteractEntity(e: PlayerInteractEntityEvent) { if (!bypass(e.player)) e.isCancelled = true }
 
     @EventHandler
     fun onInteract(e: PlayerInteractEvent) {
         if (gm.tryToggleSpectatorByItem(e.player, e.item)) {
+            e.isCancelled = true
+            return
+        }
+        if (plugin.maps.handleVoteItem(e.player, e.item)) {
             e.isCancelled = true
             return
         }
@@ -124,6 +144,10 @@ class GameListener(private val plugin: SantaRush) : Listener {
         val entity = e.entity
         when {
             entity is Player -> handlePlayerDamage(e, entity)
+            entity is ArmorStand || entity is Hanging -> {
+                val d = (e as? EntityDamageByEntityEvent)?.damager
+                if (!(d is Player && bypass(d))) e.isCancelled = true
+            }
             gm.grinch.isGrinch(entity) -> handleGrinchDamage(e)
         }
     }

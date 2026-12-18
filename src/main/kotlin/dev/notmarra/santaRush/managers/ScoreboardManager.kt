@@ -138,6 +138,10 @@ class ScoreboardManager(private val plugin: SantaRush) {
                 add("<#A08A8A>Hráči: <white>${Bukkit.getOnlinePlayers().size}<#A08A8A>/<white>${gm.maxPlayers}")
                 if (active < min) add("<yellow>Čekáme na hráče <#A08A8A>($active/$min)")
                 else add("<#A08A8A>Start za: <green>${gm.timeToStart}s")
+                if (plugin.maps.maps.isNotEmpty()) {
+                    val chosen = gm.chosenMap
+                    add(if (chosen != null) "<#A08A8A>Mapa: <white>${Msg.esc(chosen.displayName)}" else "<#A08A8A>Mapa: <yellow>hlasování")
+                }
                 add()
                 add("<#A08A8A>Role: " + (if (profile?.team == Teams.SPECTATOR) "<#A08A8A>Divák" else "<green>Hráč"))
                 add()

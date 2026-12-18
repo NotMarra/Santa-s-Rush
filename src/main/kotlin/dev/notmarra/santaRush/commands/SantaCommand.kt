@@ -11,7 +11,7 @@ import org.bukkit.entity.Player
 class SantaCommand(private val plugin: SantaRush) : Command(
     "santarush",
     "SantaRush hlavní příkaz",
-    "/santarush <stats|top|spectate|forcestart|forcestop|reload>",
+    "/santarush <stats|top|spectate|vote|forcestart|forcestop|reload>",
     listOf("santa")
 ) {
     private fun isAdmin(s: CommandSender) = s.hasPermission("santarush.admin")
@@ -21,9 +21,10 @@ class SantaCommand(private val plugin: SantaRush) : Command(
             "stats" -> stats(sender, args.getOrNull(1))
             "top" -> top(sender, args.getOrNull(1) ?: "wins")
             "spectate" -> spectate(sender)
+            "vote" -> vote(sender, args.getOrNull(1))
             "forcestart" -> admin(sender) {
-                if (plugin.gameManager.status != Status.WAITING) reply(sender, "<#e1254d>Hru lze spustit jen v lobby.")
-                else { plugin.gameManager.startGame(); reply(sender, "<green>Hra spuštěna.") }
+                if (!plugin.gameManager.requestForceStart()) reply(sender, "<#e1254d>Hru lze spustit jen v lobby.")
+                else reply(sender, "<green>Start vynucen. <#A08A8A>Hra začne, jakmile se načte mapa.")
             }
             "forcestop" -> admin(sender) {
                 plugin.gameManager.forceStop()
@@ -31,6 +32,7 @@ class SantaCommand(private val plugin: SantaRush) : Command(
             }
             "reload" -> admin(sender) {
                 plugin.configManager.load()
+                plugin.maps.load()
                 reply(sender, "<green>Config načten. <#A08A8A>(Databáze a změna world se projeví až po restartu.)")
             }
             else -> reply(sender, "<#A08A8A>Použití: <white>/santa <yellow>stats [hráč]<#A08A8A>, <yellow>top [wins|presents|grinch|games]<#A08A8A>, <yellow>spectate" +
@@ -43,6 +45,12 @@ class SantaCommand(private val plugin: SantaRush) : Command(
 
     private fun admin(sender: CommandSender, block: () -> Unit) {
         if (!isAdmin(sender)) reply(sender, "<#e1254d>Na to nemáš oprávnění.") else block()
+    }
+
+    private fun vote(sender: CommandSender, mapId: String?) {
+        val player = sender as? Player ?: return reply(sender, "<#e1254d>Jen pro hráče.")
+        if (mapId == null) plugin.maps.openGui(player)
+        else plugin.maps.vote(player, plugin.maps.maps.keys.firstOrNull { it.equals(mapId, true) } ?: mapId)
     }
 
     private fun spectate(sender: CommandSender) {
@@ -96,9 +104,12 @@ class SantaCommand(private val plugin: SantaRush) : Command(
 
     override fun tabComplete(sender: CommandSender, alias: String, args: Array<out String>): List<String> {
         if (args.size == 1) {
-            val base = mutableListOf("stats", "top", "spectate")
+            val base = mutableListOf("stats", "top", "spectate", "vote")
             if (isAdmin(sender)) base += listOf("forcestart", "forcestop", "reload")
             return base.filter { it.startsWith(args[0], true) }
+        }
+        if (args.size == 2 && args[0].equals("vote", true)) {
+            return plugin.maps.maps.keys.filter { it.startsWith(args[1], true) }
         }
         if (args.size == 2 && args[0].equals("top", true)) {
             return listOf("wins", "presents", "grinch", "games").filter { it.startsWith(args[1], true) }

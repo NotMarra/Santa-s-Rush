@@ -1,0 +1,34 @@
+# Ukázková mapa. Složky začínající "_" se ignorují.
+#
+# Jak přidat mapu:
+#   1) Vytvoř složku plugins/SantaRush/maps/<id>/   (např. maps/vesnice/)
+#   2) Zkopíruj do ní CELÝ svět mapy (level.dat, region/, entities/, ... – včetně armor standů)
+#      a přidej sem soubor map.yml podle tohoto vzoru.
+#   3) /santa reload
+#
+# Doporučení: mapa by měla být předgenerovaná (nebo void/flat svět), aby se nic nedogenerovávalo.
+# Při každé hře se mapa zkopíruje do dočasného světa a po hře se smaže – originál zůstává nedotčený.
+# Souřadnice jsou vůči světu mapy.
+
+displayName: "Vánoční vesnice"
+builders: [ "Jméno1", "Jméno2" ]     # autoři mapy (vypíšou se po startu hry)
+icon: SPRUCE_SAPLING                 # ikona v hlasovacím menu (Material)
+
+spawnPoints:                         # povinné
+  - { x: 0.5, y: -60.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
+giftsSpawn:                          # prázdné = použijí se spawnPoints
+  - { x: 5.5, y: -60.0, z: 0.5 }
+  - { x: 0.5, y: -60.0, z: 5.5 }
+  - { x: -5.5, y: -60.0, z: 0.5 }
+deliveryPoints:                      # POOL bodů – aktivních je jen několik náhodných
+  - { x: -8.5, y: -60.0, z: 0.5 }
+  - { x: 0.5, y: -60.0, z: -8.5 }
+  - { x: 8.5, y: -60.0, z: 8.5 }
+  - { x: -8.5, y: -60.0, z: 8.5 }
+grinchSpawnPoints: []                # prázdné = použijí se spawnPoints
+
+# Nepovinné (jinak platí výchozí hodnoty z config.yml -> game):
+# activeDeliveryPoints: 2            # kolik bodů je aktivních najednou
+# deliveryRotateSeconds: 30          # po kolika s se přelosují (0 = nikdy)
+# moveAfterDelivery: true            # po doručení se bod přesune jinam
+# time: 6000                         # pevný čas ve světě (ticky), -1 = nechat jak je
