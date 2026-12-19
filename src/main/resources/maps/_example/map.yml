@@ -2,29 +2,35 @@
 #
 # Jak přidat mapu:
 #   1) Vytvoř složku plugins/SantaRush/maps/<id>/   (např. maps/vesnice/)
-#   2) Zkopíruj do ní CELÝ svět mapy (level.dat, region/, entities/, ... – včetně armor standů)
-#      a přidej sem soubor map.yml podle tohoto vzoru.
+#   2) Zkopíruj do ní data světa mapy: složky region/, entities/ (armor standy!) a poi/
+#      + přidej sem soubor map.yml podle tohoto vzoru.
+#      Kde data světa najdeš:
+#        - Paper 26.1+:   <level-name>/dimensions/minecraft/<jmeno-sveta>/   (např. world/dimensions/minecraft/vesnice/)
+#        - starší Paper:  <jmeno-sveta>/
+#        - singleplayer 26.1+:  saves/<svět>/dimensions/minecraft/overworld/
+#      Můžeš zkopírovat i celý level (složku s dimensions/) – použije se dimensions/minecraft/overworld/.
 #   3) /santa reload
 #
-# Doporučení: mapa by měla být předgenerovaná (nebo void/flat svět), aby se nic nedogenerovávalo.
-# Při každé hře se mapa zkopíruje do dočasného světa a po hře se smaže – originál zůstává nedotčený.
+# Při každé hře se mapa nahraje do dočasného světa a po hře se smaže – originál zůstává nedotčený.
 # Souřadnice jsou vůči světu mapy.
+
+# generator: void    # void = vše mimo postavenou mapu je prázdné (výchozí); normal = dogeneruje se vanilla terén
 
 displayName: "Vánoční vesnice"
 builders: [ "Jméno1", "Jméno2" ]     # autoři mapy (vypíšou se po startu hry)
 icon: SPRUCE_SAPLING                 # ikona v hlasovacím menu (Material)
 
 spawnPoints:                         # povinné
-  - { x: 0.5, y: -60.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
+  - { x: 0.5, y: 64.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
 giftsSpawn:                          # prázdné = použijí se spawnPoints
-  - { x: 5.5, y: -60.0, z: 0.5 }
-  - { x: 0.5, y: -60.0, z: 5.5 }
-  - { x: -5.5, y: -60.0, z: 0.5 }
+  - { x: 5.5, y: 64.0, z: 0.5 }
+  - { x: 0.5, y: 64.0, z: 5.5 }
+  - { x: -5.5, y: 64.0, z: 0.5 }
 deliveryPoints:                      # POOL bodů – aktivních je jen několik náhodných
-  - { x: -8.5, y: -60.0, z: 0.5 }
-  - { x: 0.5, y: -60.0, z: -8.5 }
-  - { x: 8.5, y: -60.0, z: 8.5 }
-  - { x: -8.5, y: -60.0, z: 8.5 }
+  - { x: -8.5, y: 64.0, z: 0.5 }
+  - { x: 0.5, y: 64.0, z: -8.5 }
+  - { x: 8.5, y: 64.0, z: 8.5 }
+  - { x: -8.5, y: 64.0, z: 8.5 }
 grinchSpawnPoints: []                # prázdné = použijí se spawnPoints
 
 # Nepovinné (jinak platí výchozí hodnoty z config.yml -> game):

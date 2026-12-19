@@ -6,11 +6,13 @@ import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.models.Arena
 import dev.notmarra.santaRush.models.MapDefinition
 import dev.notmarra.santaRush.utils.Msg
+import dev.notmarra.santaRush.utils.VoidChunkGenerator
 import dev.notmarra.santaRush.utils.say
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.Sound
+import org.bukkit.World
 import org.bukkit.WorldCreator
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -51,6 +53,7 @@ class MapManager(private val plugin: SantaRush) : Listener {
     companion object {
         const val VOTE_SLOT = 2
         const val ARENA_PREFIX = "santarush_arena_"
+        private val DATA_DIRS = listOf("region", "entities", "poi")
     }
 
     // ------------------------------------------------------------------
@@ -77,8 +80,9 @@ class MapManager(private val plugin: SantaRush) : Listener {
     private fun parse(dir: File): MapDefinition? {
         val file = File(dir, "map.yml")
         if (!file.exists()) return null
-        if (!File(dir, "level.dat").exists()) {
-            plugin.log.warn("Mapa '${dir.name}': chybí level.dat (složka musí obsahovat celý svět). Přeskakuji.")
+        val source = resolveSource(dir)
+        if (source == null) {
+            plugin.log.warn("Mapa '${dir.name}': nenašel jsem složku region/ (ani dimensions/minecraft/overworld/region/). Přeskakuji.")
             return null
         }
         return try {
@@ -105,11 +109,24 @@ class MapManager(private val plugin: SantaRush) : Listener {
                 moveAfterDelivery = root.node("moveAfterDelivery").getBoolean(g.moveAfterDelivery),
                 time = root.node("time").getLong(-1L),
                 folder = dir,
+                source = source,
+                voidWorld = !(root.node("generator").getString("void") ?: "void").equals("normal", true),
             )
         } catch (e: Exception) {
             plugin.log.severe("Mapa '${dir.name}': nepodařilo se načíst map.yml: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Najde složku s daty světa. Podporuje: složku dimenze / starý svět (obsahuje region/)
+     * a celý level Paperu 26.1+ (dimensions/minecraft/overworld/region/).
+     */
+    private fun resolveSource(dir: File): File? {
+        if (File(dir, "region").isDirectory) return dir
+        val overworld = File(dir, "dimensions/minecraft/overworld")
+        if (File(overworld, "region").isDirectory) return overworld
+        return null
     }
 
     /** Mapa pro instalace bez složky maps/ – svět a souřadnice z config.yml. */
@@ -122,7 +139,7 @@ class MapManager(private val plugin: SantaRush) : Listener {
             activeDeliveryPoints = c.game.activeDeliveryPoints,
             deliveryRotateSeconds = c.game.deliveryRotateSeconds,
             moveAfterDelivery = c.game.moveAfterDelivery,
-            time = -1L, folder = null,
+            time = -1L, folder = null, source = null, voidWorld = false,
         )
     }
 
@@ -273,40 +290,57 @@ class MapManager(private val plugin: SantaRush) : Listener {
     // ------------------------------------------------------------------
 
     /**
-     * Připraví arénu. Legacy mapa se jen napojí na existující svět, ostatní se zkopírují do
-     * dočasného světa (kopie běží asynchronně, načtení světa na hlavním vlákně). [callback] běží na hlavním vlákně.
+     * Připraví arénu. Legacy mapa se jen napojí na existující svět. Ostatní mapy se do dočasného světa
+     * nahrají takto (funguje pro starý i nový layout světů Paperu 26.1+, kde jsou světy v
+     * <level>/dimensions/minecraft/<jméno>/):
+     *   1) Paper vytvoří prázdný svět (složka + metadata se vytvoří správně pro danou verzi),
+     *   2) svět se uvolní, 3) asynchronně se do jeho složky nakopírují region/, entities/ a poi/ šablony,
+     *   4) svět se načte znovu.
+     * [callback] běží na hlavním vlákně.
      */
     fun prepare(def: MapDefinition, callback: (Arena?) -> Unit) {
-        val folder = def.folder
-        if (folder == null) {
+        val source = def.source
+        if (def.folder == null || source == null) {
             val w = Bukkit.getWorld(config.world) ?: Bukkit.getWorlds().firstOrNull()
             callback(w?.let { Arena(def, it, false) })
             return
         }
 
         val name = "$ARENA_PREFIX${def.id.lowercase().replace(Regex("[^a-z0-9_-]"), "_")}_${counter.incrementAndGet()}"
-        val target = File(Bukkit.getWorldContainer(), name)
-        plugin.log.info("Kopíruji mapu '${def.id}' do světa '$name'...")
+        plugin.log.info("Připravuji mapu '${def.id}' ve světě '$name'...")
+
+        val empty = createWorld(name, def) ?: return callback(null)
+        val dir = findWorldDir(name)
+        if (dir == null) {
+            plugin.log.severe("Nenašel jsem složku světa '$name' (layout světů). Zkontroluj verzi serveru.")
+            Bukkit.unloadWorld(empty, false)
+            return callback(null)
+        }
+        if (!Bukkit.unloadWorld(empty, true)) {
+            plugin.log.severe("Prázdný svět '$name' se nepodařilo uvolnit.")
+            return callback(null)
+        }
 
         plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
             val copied = try {
-                copyWorld(folder, target)
+                for (sub in DATA_DIRS) {
+                    File(dir, sub).deleteRecursively()
+                    val from = File(source, sub)
+                    if (from.isDirectory) from.copyRecursively(File(dir, sub), overwrite = true)
+                }
                 true
             } catch (e: Exception) {
                 plugin.log.severe("Kopírování mapy '${def.id}' selhalo: ${e.message}")
-                target.deleteRecursively()
                 false
             }
             plugin.server.scheduler.runTask(plugin, Runnable {
-                if (!copied) return@Runnable callback(null)
-                val world = try {
-                    WorldCreator(name).createWorld()
-                } catch (e: Exception) {
-                    plugin.log.severe("Načtení světa '$name' selhalo: ${e.message}")
-                    null
+                if (!copied) {
+                    deleteArenaDir(dir, name)
+                    return@Runnable callback(null)
                 }
+                val world = createWorld(name, def)
                 if (world == null) {
-                    target.deleteRecursively()
+                    deleteArenaDir(dir, name)
                     return@Runnable callback(null)
                 }
                 world.isAutoSave = false // dočasný svět se nikdy neukládá
@@ -318,45 +352,74 @@ class MapManager(private val plugin: SantaRush) : Listener {
         })
     }
 
-    private fun copyWorld(src: File, dst: File) {
-        dst.mkdirs()
-        src.walkTopDown().forEach { f ->
-            val rel = f.relativeTo(src).path
-            if (rel.isEmpty()) return@forEach
-            if (f.name == "uid.dat" || f.name == "session.lock") return@forEach
-            if (rel == "map.yml") return@forEach
-            val out = File(dst, rel)
-            if (f.isDirectory) out.mkdirs()
-            else {
-                out.parentFile?.mkdirs()
-                f.copyTo(out, overwrite = true)
-            }
+    private fun createWorld(name: String, def: MapDefinition): World? = try {
+        val creator = WorldCreator(name)
+        if (def.voidWorld) creator.generator(VoidChunkGenerator())
+        creator.createWorld()
+    } catch (e: Exception) {
+        plugin.log.severe("Vytvoření světa '$name' selhalo: ${e.message}")
+        null
+    }
+
+    // ---------- layout světů ----------
+
+    /** Kořen levelu (hlavního světa). Od Paperu 26.1 v něm leží dimensions/<namespace>/<klíč>/. */
+    private fun levelRoot(): File {
+        val folder = Bukkit.getWorlds().first().worldFolder.absoluteFile
+        // kdyby API vracelo složku dimenze (.../dimensions/minecraft/overworld), vyjdeme nad "dimensions"
+        var cur: File? = folder
+        repeat(4) {
+            if (cur?.name == "dimensions") cur?.parentFile?.let { return it }
+            cur = cur?.parentFile
         }
+        return folder
+    }
+
+    private fun searchDirs(): List<File> = listOf(
+        File(levelRoot(), "dimensions/minecraft"), // Paper 26.1+
+        Bukkit.getWorldContainer().absoluteFile,   // starší verze
+    )
+
+    /** Složka dočasného světa podle jména (nikdy nepoužíváme World#getWorldFolder – v 26.1+ je to kořen levelu!). */
+    private fun findWorldDir(name: String): File? =
+        searchDirs().map { File(it, name) }.firstOrNull { it.isDirectory }
+
+    /** Smaže složku jen když je to opravdu dočasný svět pluginu. */
+    private fun deleteArenaDir(dir: File, name: String) {
+        if (!name.startsWith(ARENA_PREFIX) || dir.name != name) {
+            plugin.log.warn("Odmítám smazat '${dir.path}' – nevypadá jako dočasný svět pluginu.")
+            return
+        }
+        dir.deleteRecursively()
     }
 
     /** Vyvede hráče z dočasného světa, svět uvolní a smaže jeho složku. */
     fun release(arena: Arena, sync: Boolean = false) {
         if (!arena.temporary) return
         val world = arena.world
-        val dir = world.worldFolder
+        val name = world.name
+        val dir = findWorldDir(name)
         val fallback = gm.lobbyLocation() ?: Bukkit.getWorlds().firstOrNull { it != world }?.spawnLocation
         for (p in world.players.toList()) fallback?.let { p.teleport(it) }
 
         if (!Bukkit.unloadWorld(world, false)) {
-            plugin.log.warn("Svět '${world.name}' se nepodařilo uvolnit, smaže se při dalším startu.")
+            plugin.log.warn("Svět '$name' se nepodařilo uvolnit, smaže se při dalším startu.")
             return
         }
-        if (sync) dir.deleteRecursively()
-        else plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable { dir.deleteRecursively() })
+        if (dir == null) return
+        if (sync) deleteArenaDir(dir, name)
+        else plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable { deleteArenaDir(dir, name) })
     }
 
     /** Zbytky po pádu serveru (neuvolněné dočasné světy). */
     fun cleanupLeftovers() {
-        Bukkit.getWorldContainer().listFiles { f -> f.isDirectory && f.name.startsWith(ARENA_PREFIX) }
-            ?.filter { Bukkit.getWorld(it.name) == null }
-            ?.forEach {
-                plugin.log.info("Mažu zbytek dočasné mapy '${it.name}'.")
-                it.deleteRecursively()
-            }
+        for (root in searchDirs()) {
+            root.listFiles { f -> f.isDirectory && f.name.startsWith(ARENA_PREFIX) }
+                ?.filter { Bukkit.getWorld(it.name) == null }
+                ?.forEach {
+                    plugin.log.info("Mažu zbytek dočasné mapy '${it.name}'.")
+                    deleteArenaDir(it, it.name)
+                }
+        }
     }
 }

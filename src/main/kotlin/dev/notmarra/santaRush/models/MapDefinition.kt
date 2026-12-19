@@ -23,7 +23,9 @@ data class MapDefinition(
     val deliveryRotateSeconds: Int,
     val moveAfterDelivery: Boolean,
     val time: Long,
-    val folder: File?,
+    val folder: File?,        // složka mapy (obsahuje map.yml); null = legacy
+    val source: File?,        // složka s daty světa (region/, entities/, poi/)
+    val voidWorld: Boolean,   // chybějící chunky jsou prázdné (void) místo vanilla terénu
 )
 
 /** Právě používaná aréna: mapa + načtený svět (dočasná kopie, která se po hře smaže). */
