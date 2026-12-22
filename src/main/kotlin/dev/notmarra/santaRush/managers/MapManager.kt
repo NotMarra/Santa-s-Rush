@@ -178,13 +178,13 @@ class MapManager(private val plugin: SantaRush) : Listener {
         val def = maps[id]
         when {
             def == null -> player.say("<#e1254d>Taková mapa neexistuje.")
-            !votingEnabled() -> player.say("<#A08A8A>Hlasování o mapě není zapnuté.")
-            gm.status != Status.WAITING || gm.voteClosed -> player.say("<#A08A8A>Hlasování už skončilo.")
-            gm.get(player)?.team != Teams.PLAYER -> player.say("<#A08A8A>Diváci nehlasují.")
+            !votingEnabled() -> player.say("<#D9D0D0>Hlasování o mapě není zapnuté.")
+            gm.status != Status.WAITING || gm.voteClosed -> player.say("<#D9D0D0>Hlasování už skončilo.")
+            gm.get(player)?.team != Teams.PLAYER -> player.say("<#D9D0D0>Diváci nehlasují.")
             else -> {
                 val previous = votes.put(player.uniqueId, id)
-                if (previous == id) player.say("<#A08A8A>Pro mapu <yellow>${Msg.esc(def.displayName)}<#A08A8A> už hlasuješ.")
-                else player.say("<#A08A8A>Hlasuješ pro mapu <yellow>${Msg.esc(def.displayName)}<#A08A8A>.")
+                if (previous == id) player.say("<#D9D0D0>Pro mapu <yellow>${Msg.esc(def.displayName)}<#D9D0D0> už hlasuješ.")
+                else player.say("<#D9D0D0>Hlasuješ pro mapu <yellow>${Msg.esc(def.displayName)}<#D9D0D0>.")
                 player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1f, 1.3f)
                 refreshGuis()
             }
@@ -197,7 +197,7 @@ class MapManager(private val plugin: SantaRush) : Listener {
         val item = ItemStack(Material.FILLED_MAP)
         item.editMeta { m ->
             m.displayName(Msg.parse("<!italic><aqua><bold>Hlasování o mapě"))
-            m.lore(listOf(Msg.parse("<!italic><#A08A8A>Klikni a vyber mapu, na které se bude hrát")))
+            m.lore(listOf(Msg.parse("<!italic><#D9D0D0>Klikni a vyber mapu, na které se bude hrát")))
             m.persistentDataContainer.set(voteItemKey, PersistentDataType.BYTE, 1)
         }
         return item
@@ -221,8 +221,8 @@ class MapManager(private val plugin: SantaRush) : Listener {
     }
 
     fun openGui(player: Player) {
-        if (!votingEnabled()) return player.say("<#A08A8A>Hlasování o mapě není zapnuté.")
-        if (gm.status != Status.WAITING || gm.voteClosed) return player.say("<#A08A8A>Hlasování už skončilo.")
+        if (!votingEnabled()) return player.say("<#D9D0D0>Hlasování o mapě není zapnuté.")
+        if (gm.status != Status.WAITING || gm.voteClosed) return player.say("<#D9D0D0>Hlasování už skončilo.")
         val count = maps.size.coerceAtMost(28)
         val rows = (ceil(count / 7.0).toInt() + 2).coerceIn(3, 6)
         val holder = VoteHolder()
@@ -245,8 +245,8 @@ class MapManager(private val plugin: SantaRush) : Listener {
             item.editMeta { m ->
                 m.displayName(Msg.parse("<!italic><yellow><bold>${Msg.esc(def.displayName)}"))
                 val lore = mutableListOf<String>()
-                if (def.builders.isNotEmpty()) lore += "<!italic><#A08A8A>Autoři: <white>${def.builders.joinToString(", ") { Msg.esc(it) }}"
-                lore += "<!italic><#A08A8A>Hlasů: <green>$n"
+                if (def.builders.isNotEmpty()) lore += "<!italic><#D9D0D0>Autoři: <white>${def.builders.joinToString(", ") { Msg.esc(it) }}"
+                lore += "<!italic><#D9D0D0>Hlasů: <green>$n"
                 lore += ""
                 lore += if (mine == def.id) "<!italic><green>✔ Tvůj hlas" else "<!italic><yellow>Klikni pro hlasování"
                 m.lore(lore.map { Msg.parse(it) })

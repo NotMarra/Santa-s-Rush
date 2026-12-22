@@ -43,6 +43,11 @@ data class GameSettings(
     val maxCarry: Int = 2,
     val maxGiftsOnMap: Int = 6,
     val giftRespawnSeconds: Int = 6,
+    // škálování podle počtu hráčů: maxGiftsOnMap / giftRespawnSeconds platí pro giftScalingBasePlayers hráčů
+    val giftScalingBasePlayers: Int = 4,
+    val giftsPerExtraPlayer: Double = 1.5,   // o kolik dárků víc na mapě za každého dalšího hráče
+    val maxGiftsCap: Int = 30,               // strop počtu dárků na mapě
+    val giftRespawnMinSeconds: Int = 1,      // jak rychle se mohou dárky doplňovat při hodně hráčích
     val pickupRadius: Double = 1.6,
     val deliveryRadius: Double = 2.2,
     val snowballDamage: Double = 4.0,
@@ -107,6 +112,7 @@ data class MegaSettings(
     val ballsPerPulse: Int = 3,           // koulí na cíl a pulz (pulz = 4 ticky)
     val rainDamage: Double = 1.5,         // poškození jedné koule deště
     val protectedPlayersIgnored: Boolean = true,
+    val ignoreCovered: Boolean = true,    // hráče pod střechou / stromem / převisem bouře netrefí
 )
 
 @ConfigSerializable

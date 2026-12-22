@@ -64,6 +64,10 @@ class ConfigManager(private val plugin: SantaRush) {
                 maxCarry = game.node("maxCarry").getInt(defaults.game.maxCarry),
                 maxGiftsOnMap = game.node("maxGiftsOnMap").getInt(defaults.game.maxGiftsOnMap),
                 giftRespawnSeconds = game.node("giftRespawnSeconds").getInt(defaults.game.giftRespawnSeconds),
+                giftScalingBasePlayers = game.node("giftScalingBasePlayers").getInt(defaults.game.giftScalingBasePlayers).coerceAtLeast(1),
+                giftsPerExtraPlayer = game.node("giftsPerExtraPlayer").getDouble(defaults.game.giftsPerExtraPlayer),
+                maxGiftsCap = game.node("maxGiftsCap").getInt(defaults.game.maxGiftsCap).coerceAtLeast(1),
+                giftRespawnMinSeconds = game.node("giftRespawnMinSeconds").getInt(defaults.game.giftRespawnMinSeconds).coerceAtLeast(1),
                 pickupRadius = game.node("pickupRadius").getDouble(defaults.game.pickupRadius),
                 deliveryRadius = game.node("deliveryRadius").getDouble(defaults.game.deliveryRadius),
                 snowballDamage = game.node("snowballDamage").getDouble(defaults.game.snowballDamage),
@@ -118,6 +122,7 @@ class ConfigManager(private val plugin: SantaRush) {
                 ballsPerPulse = mega.node("ballsPerPulse").getInt(defaults.mega.ballsPerPulse).coerceIn(1, 20),
                 rainDamage = mega.node("rainDamage").getDouble(defaults.mega.rainDamage),
                 protectedPlayersIgnored = mega.node("protectedPlayersIgnored").getBoolean(defaults.mega.protectedPlayersIgnored),
+                ignoreCovered = mega.node("ignoreCovered").getBoolean(defaults.mega.ignoreCovered),
             ),
             info = InfoSettings(
                 creators = parseStrings(info.node("creators"), defaults.info.creators),

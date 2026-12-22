@@ -13,7 +13,7 @@ import java.time.Duration
  */
 object Msg {
     private val mm = MiniMessage.miniMessage()
-    const val PREFIX = "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>SantaRush</bold></gradient> <#A08A8A>»</#A08A8A> "
+    const val PREFIX = "<gradient:#ee4c3c:#e1254d:#2ecc71><bold>SantaRush</bold></gradient> <#D9D0D0>»</#D9D0D0> "
 
     fun parse(text: String): Component = mm.deserialize(text)
     fun prefixed(text: String): Component = mm.deserialize(PREFIX + text)

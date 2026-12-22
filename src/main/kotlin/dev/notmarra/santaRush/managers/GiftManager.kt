@@ -3,16 +3,20 @@ package dev.notmarra.santaRush.managers
 import com.destroystokyo.paper.profile.ProfileProperty
 import dev.notmarra.santaRush.SantaRush
 import dev.notmarra.santaRush.utils.Msg
+import net.kyori.adventure.bossbar.BossBar
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.SkullMeta
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
 import org.bukkit.util.Transformation
 import org.joml.AxisAngle4f
@@ -20,6 +24,8 @@ import org.joml.Vector3f
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -31,6 +37,11 @@ const val giftTexture = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJ
  * a sbírají se na základě vzdálenosti, takže se nedají "ukrást" přes hopper apod.
  */
 class GiftManager(private val plugin: SantaRush) {
+    private companion object {
+        const val COMPASS_SLOT = 7 // 0 = koule, 1 = MEGA koule, 8 = dárek
+        val ARROWS = arrayOf("↑", "↗", "→", "↘", "↓", "↙", "←", "↖")
+    }
+
     private class Gift(val display: ItemDisplay, val slot: Int?, val baseY: Double, val pickableAt: Int)
 
     private val config get() = plugin.configManager.config
@@ -43,6 +54,9 @@ class GiftManager(private val plugin: SantaRush) {
     private var deliveryPool: List<Location> = emptyList()   // všechny body mapy
     private var deliveryLocs: List<Location> = emptyList()   // právě aktivní body
     private var rotateTimer = 0
+    private var giftPlaces = Int.MAX_VALUE   // kolik míst pro dárky mapa má
+    private val compassKey = NamespacedKey(plugin, "target_compass")
+    private val navBars = HashMap<UUID, BossBar>()
 
     val headItem: ItemStack by lazy {
         val item = ItemStack(Material.PLAYER_HEAD)
@@ -61,7 +75,8 @@ class GiftManager(private val plugin: SantaRush) {
         deliveryLocs = pickActive(emptyList())
         rotateTimer = 0
         gm.effects.spawnMarkers(deliveryLocs)
-        repeat(config.game.maxGiftsOnMap) { spawnSlotGift(silent = true) }
+        giftPlaces = spawnPoints(world).size.coerceAtLeast(1)
+        repeat(targetGifts()) { spawnSlotGift(silent = true) }
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 2L, 2L)
     }
 
@@ -71,6 +86,50 @@ class GiftManager(private val plugin: SantaRush) {
         gifts.forEach { it.display.remove() }
         gifts.clear()
         spawnTimer = 0
+        hideAllNav()
+    }
+
+    // ---------- navigace v boss baru (actionbar je vytížený varováním před Grinchem) ----------
+
+    private fun showNav(p: Player, text: Component, progress: Float, carrying: Boolean) {
+        val color = if (carrying) BossBar.Color.GREEN else BossBar.Color.YELLOW
+        val bar = navBars.getOrPut(p.uniqueId) {
+            BossBar.bossBar(text, progress, color, BossBar.Overlay.PROGRESS).also { p.showBossBar(it) }
+        }
+        bar.name(text)
+        bar.progress(progress.coerceIn(0f, 1f))
+        bar.color(color)
+    }
+
+    private fun hideNav(uuid: UUID) {
+        val bar = navBars.remove(uuid) ?: return
+        Bukkit.getPlayer(uuid)?.hideBossBar(bar)
+    }
+
+    private fun hideAllNav() = navBars.keys.toList().forEach { hideNav(it) }
+
+    /** Kolik dárků by hráči "potřebovali" – roste s počtem hráčů. */
+    private fun demandGifts(): Int {
+        val g = config.game
+        val players = gm.activePlayers().size
+        val raw = g.maxGiftsOnMap + g.giftsPerExtraPlayer * (players - g.giftScalingBasePlayers)
+        return raw.roundToInt().coerceIn(2, maxOf(g.maxGiftsCap, 2))
+    }
+
+    /** Kolik dárků reálně na mapě stojí – nejvýš tolik, kolik má mapa míst. */
+    private fun targetGifts(): Int = minOf(demandGifts(), giftPlaces)
+
+    /**
+     * Za kolik sekund se doplní další dárek. S víc hráči je to rychlejší, a když mapa nemá dost míst
+     * pro všechny potřebné dárky, doplňuje se ještě rychleji (menší zásoba, větší obrat).
+     */
+    private fun respawnSeconds(): Int {
+        val g = config.game
+        val players = maxOf(gm.activePlayers().size, g.giftScalingBasePlayers)
+        var seconds = g.giftRespawnSeconds * g.giftScalingBasePlayers.toDouble() / players
+        val demand = demandGifts()
+        if (demand > giftPlaces) seconds *= giftPlaces.toDouble() / demand
+        return seconds.roundToInt().coerceAtLeast(g.giftRespawnMinSeconds)
     }
 
     private fun spawnSlotGift(silent: Boolean = false): Boolean {
@@ -127,7 +186,7 @@ class GiftManager(private val plugin: SantaRush) {
     private fun rotateAll() {
         deliveryLocs = pickActive(deliveryLocs)
         gm.effects.spawnMarkers(deliveryLocs)
-        Msg.broadcast("<yellow>Doručovací body se přesunuly! <#A08A8A>Sleduj nové značky.")
+        Msg.broadcast("<yellow>Doručovací body se přesunuly! <#D9D0D0>Sleduj nové značky.")
         for (p in gm.activePlayers()) p.playSound(p.location, Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.2f)
     }
 
@@ -165,6 +224,41 @@ class GiftManager(private val plugin: SantaRush) {
         val fallback = spawnPoints(world).map { it.clone() }
         plugin.log.warn("Chybí deliveryPoints. Používám body gifts/spawn jako fallback doručovacích míst.")
         return fallback
+    }
+
+    // ---------- kompas ----------
+
+    /** Kompas v hotbaru: s dárky ukazuje na doručovací bod, bez dárků na nejbližší dárek. */
+    private fun compassItem(carrying: Boolean): ItemStack {
+        val item = ItemStack(Material.COMPASS)
+        item.editMeta { m ->
+            m.displayName(
+                Msg.parse(
+                    if (carrying) "<!italic><green><bold>Kompas: doručovací bod"
+                    else "<!italic><yellow><bold>Kompas: nejbližší dárek"
+                )
+            )
+            m.lore(
+                listOf(
+                    Msg.parse("<!italic><#D9D0D0>S dárky ukazuje na <green>doručovací bod<#D9D0D0>,"),
+                    Msg.parse("<!italic><#D9D0D0>bez dárků na <yellow>nejbližší dárek<#D9D0D0>.")
+                )
+            )
+            m.persistentDataContainer.set(compassKey, PersistentDataType.BYTE, if (carrying) 1 else 0)
+        }
+        return item
+    }
+
+    private fun ensureCompass(p: Player, carrying: Boolean) {
+        val mode = p.inventory.getItem(COMPASS_SLOT)?.itemMeta?.persistentDataContainer?.get(compassKey, PersistentDataType.BYTE)
+        if (mode?.toInt() != (if (carrying) 1 else 0)) p.inventory.setItem(COMPASS_SLOT, compassItem(carrying))
+    }
+
+    /** Šipka vůči směru pohledu hráče (↑ = přímo před tebou). */
+    private fun arrow(from: Location, to: Location): String {
+        val targetYaw = Math.toDegrees(atan2(-(to.x - from.x), to.z - from.z))
+        val diff = ((targetYaw - from.yaw) % 360 + 360) % 360
+        return ARROWS[((diff + 22.5) / 45).toInt() % 8]
     }
 
     private fun nearestDelivery(from: Location): Location? =
@@ -217,7 +311,7 @@ class GiftManager(private val plugin: SantaRush) {
                 if (dx * dx + dz * dz + dy * dy > pr2) continue
                 val profile = gm.get(p) ?: continue
                 if (profile.carrying >= maxCarry) {
-                    if (tickCount % 10 == 0) p.sendActionBar(Msg.parse("<#e1254d>Máš plno! <#A08A8A>Nejdřív doruč dárky."))
+                    if (tickCount % 10 == 0) p.sendActionBar(Msg.parse("<#e1254d>Máš plno! <#D9D0D0>Nejdřív doruč dárky."))
                     continue
                 }
                 taker = p
@@ -258,28 +352,35 @@ class GiftManager(private val plugin: SantaRush) {
             }
 
             val slotCount = gifts.count { it.slot != null }
-            if (slotCount < config.game.maxGiftsOnMap) {
+            if (slotCount < targetGifts()) {
                 spawnTimer++
-                if (spawnTimer >= config.game.giftRespawnSeconds && spawnSlotGift()) spawnTimer = 0
+                if (spawnTimer >= respawnSeconds() && spawnSlotGift()) spawnTimer = 0
             } else {
                 spawnTimer = 0
             }
 
+            val navActive = HashSet<UUID>()
             for (p in participants) {
                 if (p.isDead) continue
                 val profile = gm.get(p) ?: continue
+                ensureCompass(p, profile.carrying > 0)
                 val target = if (profile.carrying > 0) nearestDelivery(p.location) else nearestGift(p.location)
                 if (target != null) {
                     p.compassTarget = target
                     val dist = p.location.distance(target).toInt()
                     val label = if (profile.carrying > 0) "<green>Odevzdej dárky" else "<yellow>Najdi dárek"
-                    p.sendActionBar(
-                        Msg.parse(
-                            "$label <#A08A8A>→ <white>${target.blockX} ${target.blockY} ${target.blockZ} <#A08A8A>(<aqua>${dist}m<#A08A8A>)"
-                        )
+                    // čím blíž, tím plnější lišta
+                    val progress = (1.0 - dist / 60.0).toFloat()
+                    showNav(
+                        p,
+                        Msg.parse("$label <white>${arrow(p.location, target)} <#D9D0D0>• <aqua>${dist}m"),
+                        progress,
+                        profile.carrying > 0
                     )
+                    navActive += p.uniqueId
                 }
             }
+            navBars.keys.filter { it !in navActive }.forEach { hideNav(it) }
         }
     }
 }

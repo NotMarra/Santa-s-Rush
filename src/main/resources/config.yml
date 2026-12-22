@@ -32,6 +32,14 @@ game:
   maxCarry: 2              # max dárků najednou
   maxGiftsOnMap: 6
   giftRespawnSeconds: 6
+  # Škálování dárků podle počtu hráčů. maxGiftsOnMap a giftRespawnSeconds platí pro giftScalingBasePlayers hráčů,
+  # každý další hráč přidá giftsPerExtraPlayer dárků (strop maxGiftsCap) a dárky se doplňují rychleji (min giftRespawnMinSeconds).
+  # Dárků nikdy není víc než míst v giftsSpawn dané mapy. Když míst na potřebný počet nestačí,
+  # dárky se místo toho doplňují ještě rychleji.
+  giftScalingBasePlayers: 4
+  giftsPerExtraPlayer: 1.5
+  maxGiftsCap: 30
+  giftRespawnMinSeconds: 1
   pickupRadius: 1.6
   deliveryRadius: 2.2
   snowballDamage: 4.0
@@ -78,6 +86,7 @@ mega:
   ballsPerPulse: 3         # koulí na cíl každých 0,2 s
   rainDamage: 1.5          # poškození jedné koule deště
   protectedPlayersIgnored: true
+  ignoreCovered: true      # kdo stojí pod střechou, stromem nebo převisem, bouře ho nezasáhne
 
 # Texty, které se po startu hry vypíšou do chatu
 info:

@@ -4,10 +4,10 @@ import dev.notmarra.santaRush.SantaRush
 import dev.notmarra.santaRush.enums.Status
 import dev.notmarra.santaRush.enums.Teams
 import dev.notmarra.santaRush.utils.Msg
-import dev.notmarra.santaRush.utils.titleMsg
 import org.bukkit.Bukkit
 import org.bukkit.FluidCollisionMode
 import org.bukkit.GameMode
+import org.bukkit.HeightMap
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.Sound
@@ -54,8 +54,8 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
             meta.displayName(Msg.parse("<!italic><gradient:#7fdbff:#ffffff><bold>MEGA SNĚHOVÁ KOULE"))
             meta.lore(
                 listOf(
-                    Msg.parse("<!italic><#A08A8A>Pravý klik vyvolá <aqua>sněhovou bouři"),
-                    Msg.parse("<!italic><#A08A8A>kolem všech ostatních hráčů.")
+                    Msg.parse("<!italic><#D9D0D0>Pravý klik vyvolá <aqua>sněhovou bouři"),
+                    Msg.parse("<!italic><#D9D0D0>kolem všech ostatních hráčů.")
                 )
             )
             meta.setEnchantmentGlintOverride(true)
@@ -73,7 +73,7 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
             current == null || current.type == Material.AIR -> inv.setItem(SLOT, createItem(1))
             isMega(current) -> {
                 if (current.amount >= config.mega.maxStack) {
-                    player.sendActionBar(Msg.parse("<#A08A8A>Už nosíš maximum MEGA koulí."))
+                    player.sendActionBar(Msg.parse("<#D9D0D0>Už nosíš maximum MEGA koulí."))
                     return false
                 }
                 current.amount += 1
@@ -85,7 +85,7 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
             }
         }
         player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.6f)
-        player.sendMessage(Msg.prefixed("<aqua><bold>MEGA SNĚHOVÁ KOULE!</bold> <#A08A8A>Získal jsi ji za $reason. <yellow>Pravý klik<#A08A8A> ji použije."))
+        player.sendMessage(Msg.prefixed("<aqua><bold>MEGA SNĚHOVÁ KOULE!</bold> <#D9D0D0>Získal jsi ji za $reason. <yellow>Pravý klik<#D9D0D0> ji použije."))
         return true
     }
 
@@ -103,11 +103,11 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
         val profile = gm.get(player)
         if (gm.status != Status.IN_GAME || profile == null || profile.team != Teams.PLAYER) return
         if (running.containsKey(player.uniqueId)) {
-            player.sendActionBar(Msg.parse("<#A08A8A>Tvoje bouře ještě běží."))
+            player.sendActionBar(Msg.parse("<#D9D0D0>Tvoje bouře ještě běží."))
             return
         }
         if (gm.activePlayers().none { it.uniqueId != player.uniqueId }) {
-            player.sendActionBar(Msg.parse("<#A08A8A>Nemá kolem koho sněžit."))
+            player.sendActionBar(Msg.parse("<#D9D0D0>Nemá kolem koho sněžit."))
             return
         }
 
@@ -119,10 +119,9 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
     private fun activate(user: Player) {
         val cfg = config.mega
         gm.effects.megaActivate(user.location)
-        Bukkit.broadcast(Msg.prefixed("<aqua><bold>${Msg.esc(user.name)}</bold> <#A08A8A>vyvolal <aqua>sněhovou bouři<#A08A8A>! Kryjte se!"))
+        Bukkit.broadcast(Msg.prefixed("<aqua><bold>${Msg.esc(user.name)}</bold> <#D9D0D0>vyvolal <aqua>sněhovou bouři<#D9D0D0>! Kryjte se!"))
         for (p in gm.activePlayers()) {
             if (p.uniqueId == user.uniqueId) continue
-            p.titleMsg("<aqua><bold>SNĚHOVÁ BOUŘE", "<#A08A8A>Utíkej z dosahu!", 100, 1500, 300)
             p.playSound(p.location, Sound.ENTITY_WITHER_SPAWN, 0.4f, 1.8f)
         }
 
@@ -148,7 +147,8 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
         val targets = gm.activePlayers().filter {
             it.uniqueId != user.uniqueId && it.gameMode == GameMode.ADVENTURE && !it.isDead &&
                 it.world == user.world &&
-                !(cfg.protectedPlayersIgnored && (gm.get(it)?.invulnerableUntil ?: 0L) > now)
+                !(cfg.protectedPlayersIgnored && (gm.get(it)?.invulnerableUntil ?: 0L) > now) &&
+                !(cfg.ignoreCovered && isCovered(it))
         }
         for (target in targets) {
             val world = target.world
@@ -171,6 +171,13 @@ class MegaSnowball(private val plugin: SantaRush) : Listener {
             // sníh i kolem hráče pro atmosféru
             world.spawnParticle(org.bukkit.Particle.SNOWFLAKE, target.location.add(0.0, 3.0, 0.0), 12, cfg.rainRadius / 2, 1.0, cfg.rainRadius / 2, 0.0)
         }
+    }
+
+    /** Nad hlavou hráče je nějaký blok (střecha, strom, převis) => sníh ho nezasáhne. */
+    private fun isCovered(player: Player): Boolean {
+        val eye = player.eyeLocation
+        val top = player.world.getHighestBlockYAt(eye.blockX, eye.blockZ, HeightMap.MOTION_BLOCKING)
+        return top > eye.blockY
     }
 
     /** Konec hry / reset – všechny bouře zastavit. */

@@ -131,9 +131,9 @@ class GameListener(private val plugin: SantaRush) : Listener {
         if (spectatorChat) {
             e.viewers().removeIf { v -> v is Player && gm.get(v)?.team != Teams.SPECTATOR }
         }
-        val tag = if (spectatorChat) "<#A08A8A>[Divák] " else ""
+        val tag = if (spectatorChat) "<#D9D0D0>[Divák] " else ""
         e.renderer(ChatRenderer.viewerUnaware { source, _, message ->
-            Msg.parse("$tag<#A08A8A>${Msg.esc(source.name)} <#A08A8A>» <white>").append(message)
+            Msg.parse("$tag<#D9D0D0>${Msg.esc(source.name)} <#D9D0D0>» <white>").append(message)
         })
     }
 

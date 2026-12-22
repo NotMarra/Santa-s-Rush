@@ -128,22 +128,22 @@ class ScoreboardManager(private val plugin: SantaRush) {
         fun add(text: String = "") {
             lines.add(if (text.isEmpty()) Component.empty() else Msg.parse(text))
         }
-        val footer = "<#A08A8A>enchant.cz</#A08A8A>"
+        val footer = "<#D9D0D0>enchant.cz</#D9D0D0>"
 
         when (gm.status) {
             Status.WAITING -> {
                 val min = config.game.minPlayers
                 val active = gm.activePlayers().size
                 add()
-                add("<#A08A8A>Hráči: <white>${Bukkit.getOnlinePlayers().size}<#A08A8A>/<white>${gm.maxPlayers}")
-                if (active < min) add("<yellow>Čekáme na hráče <#A08A8A>($active/$min)")
-                else add("<#A08A8A>Start za: <green>${gm.timeToStart}s")
+                add("<#D9D0D0>Hráči: <white>${Bukkit.getOnlinePlayers().size}<#D9D0D0>/<white>${gm.maxPlayers}")
+                if (active < min) add("<yellow>Čekáme na hráče <#D9D0D0>($active/$min)")
+                else add("<#D9D0D0>Start za: <green>${gm.timeToStart}s")
                 if (plugin.maps.maps.isNotEmpty()) {
                     val chosen = gm.chosenMap
-                    add(if (chosen != null) "<#A08A8A>Mapa: <white>${Msg.esc(chosen.displayName)}" else "<#A08A8A>Mapa: <yellow>hlasování")
+                    add(if (chosen != null) "<#D9D0D0>Mapa: <white>${Msg.esc(chosen.displayName)}" else "<#D9D0D0>Mapa: <yellow>hlasování")
                 }
                 add()
-                add("<#A08A8A>Role: " + (if (profile?.team == Teams.SPECTATOR) "<#A08A8A>Divák" else "<green>Hráč"))
+                add("<#D9D0D0>Role: " + (if (profile?.team == Teams.SPECTATOR) "<#D9D0D0>Divák" else "<green>Hráč"))
                 add()
                 add(footer)
             }
@@ -151,23 +151,23 @@ class ScoreboardManager(private val plugin: SantaRush) {
             Status.IN_GAME -> {
                 val ranking = gm.ranking()
                 add()
-                add("<#A08A8A>Zbývá: <white>${Msg.clock(gm.timeLeft)}")
+                add("<#D9D0D0>Zbývá: <white>${Msg.clock(gm.timeLeft)}")
                 add()
                 if (profile != null && profile.team == Teams.PLAYER) {
-                    add("<#A08A8A>Skóre: <gold><bold>${profile.score}")
-                    add("<#A08A8A>Doručeno: <green>${profile.present_delivered}")
-                    add("<#A08A8A>Nosíš: <yellow>${profile.carrying}<#A08A8A>/<yellow>${config.game.maxCarry}")
+                    add("<#D9D0D0>Skóre: <gold><bold>${profile.score}")
+                    add("<#D9D0D0>Doručeno: <green>${profile.present_delivered}")
+                    add("<#D9D0D0>Nosíš: <yellow>${profile.carrying}<#D9D0D0>/<yellow>${config.game.maxCarry}")
                 } else {
-                    add("<#A08A8A>Sleduješ hru")
+                    add("<#D9D0D0>Sleduješ hru")
                 }
                 add()
                 add("<gold><bold>Žebříček")
                 ranking.take(3).forEachIndexed { i, p ->
                     val own = p.uuid == player.uniqueId
-                    add("<yellow>${i + 1}. ${if (own) "<aqua>" else "<white>"}${Msg.esc(p.name)} <#A08A8A>- <gold>${p.score}")
+                    add("<yellow>${i + 1}. ${if (own) "<aqua>" else "<white>"}${Msg.esc(p.name)} <#D9D0D0>- <gold>${p.score}")
                 }
                 add()
-                add("<#A08A8A>Grinch: ${gm.grinch.statusLine()}")
+                add("<#D9D0D0>Grinch: ${gm.grinch.statusLine()}")
                 add()
                 add(footer)
             }
@@ -178,10 +178,10 @@ class ScoreboardManager(private val plugin: SantaRush) {
                 add("<gold><bold>Konec hry!")
                 add()
                 ranking.take(3).forEachIndexed { i, p ->
-                    add("<yellow>${i + 1}. <white>${Msg.esc(p.name)} <#A08A8A>- <gold>${p.score}")
+                    add("<yellow>${i + 1}. <white>${Msg.esc(p.name)} <#D9D0D0>- <gold>${p.score}")
                 }
                 add()
-                if (gm.endingLeft > 0) add("<#A08A8A>Další hra za: <white>${gm.endingLeft}s")
+                if (gm.endingLeft > 0) add("<#D9D0D0>Další hra za: <white>${gm.endingLeft}s")
                 else add("<yellow>Teleportace do lobby...")
                 add()
                 add(footer)
@@ -189,7 +189,7 @@ class ScoreboardManager(private val plugin: SantaRush) {
 
             else -> {
                 add()
-                add("<#A08A8A>Načítání...")
+                add("<#D9D0D0>Načítání...")
             }
         }
         return lines
@@ -204,30 +204,30 @@ class ScoreboardManager(private val plugin: SantaRush) {
 
         val header = Msg.parse(
             "\n<gradient:#ee4c3c:#e1254d:#2ecc71><bold>❄ SANTA RUSH ❄</bold></gradient>\n" +
-                "<#A08A8A>Sbírej dárky, doručuj je a přežij Grinche!\n"
+                "<#D9D0D0>Sbírej dárky, doručuj je a přežij Grinche!\n"
         )
 
         for (p in online) {
             val profile = gm.get(p)
             val phase = when (gm.status) {
                 Status.WAITING -> "<yellow>Lobby"
-                Status.IN_GAME -> "<green>Hra běží <#A08A8A>(${Msg.clock(gm.timeLeft)})"
+                Status.IN_GAME -> "<green>Hra běží <#D9D0D0>(${Msg.clock(gm.timeLeft)})"
                 Status.ENDING -> "<gold>Konec hry"
-                else -> "<#A08A8A>Načítání"
+                else -> "<#D9D0D0>Načítání"
             }
             val footer = Msg.parse(
-                "\n<#A08A8A>Hráči: <white>${online.size}<#A08A8A>/<white>${gm.maxPlayers} <#A08A8A>| <#A08A8A>Ping: <green>${p.ping}ms\n$phase\n"
+                "\n<#D9D0D0>Hráči: <white>${online.size}<#D9D0D0>/<white>${gm.maxPlayers} <#D9D0D0>| <#D9D0D0>Ping: <green>${p.ping}ms\n$phase\n"
             )
             p.sendPlayerListHeaderAndFooter(header, footer)
 
             val name = Msg.esc(p.name)
             val component = when {
                 profile == null -> Msg.parse("<white>$name")
-                profile.team == Teams.SPECTATOR -> Msg.parse("<#A08A8A>[Divák] <#A08A8A>$name")
+                profile.team == Teams.SPECTATOR -> Msg.parse("<#D9D0D0>[Divák] <#D9D0D0>$name")
                 inRound -> {
                     val rank = ranking.indexOf(profile) + 1
                     val star = if (rank == 1 && profile.score > 0) "<gold>★ " else ""
-                    Msg.parse("$star<white>$name <#A08A8A>[<gold>${profile.score}<#A08A8A>]")
+                    Msg.parse("$star<white>$name <#D9D0D0>[<gold>${profile.score}<#D9D0D0>]")
                 }
                 else -> Msg.parse("<white>$name")
             }
