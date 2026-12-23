@@ -91,13 +91,14 @@ class GiftManager(private val plugin: SantaRush) {
 
     // ---------- navigace v boss baru (actionbar je vytížený varováním před Grinchem) ----------
 
-    private fun showNav(p: Player, text: Component, progress: Float, carrying: Boolean) {
+    private fun showNav(p: Player, text: Component, rawProgress: Float, carrying: Boolean) {
+        val progress = rawProgress.coerceIn(0f, 1f) // vzdálenost > 60 bloků dávala zápornou hodnotu
         val color = if (carrying) BossBar.Color.GREEN else BossBar.Color.YELLOW
         val bar = navBars.getOrPut(p.uniqueId) {
             BossBar.bossBar(text, progress, color, BossBar.Overlay.PROGRESS).also { p.showBossBar(it) }
         }
         bar.name(text)
-        bar.progress(progress.coerceIn(0f, 1f))
+        bar.progress(progress)
         bar.color(color)
     }
 
@@ -112,8 +113,10 @@ class GiftManager(private val plugin: SantaRush) {
     private fun demandGifts(): Int {
         val g = config.game
         val players = gm.activePlayers().size
-        val raw = g.maxGiftsOnMap + g.giftsPerExtraPlayer * (players - g.giftScalingBasePlayers)
-        return raw.roundToInt().coerceIn(2, maxOf(g.maxGiftsCap, 2))
+        val base = gm.arena?.map?.maxGiftsOnMap ?: g.maxGiftsOnMap
+        // škáluje se jen nahoru: s méně hráči (nebo při testu o samotě) zůstává základní počet
+        val raw = base + g.giftsPerExtraPlayer * maxOf(0, players - g.giftScalingBasePlayers)
+        return raw.roundToInt().coerceIn(2, maxOf(g.maxGiftsCap, base, 2))
     }
 
     /** Kolik dárků reálně na mapě stojí – nejvýš tolik, kolik má mapa míst. */

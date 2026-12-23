@@ -34,6 +34,7 @@ deliveryPoints:                      # POOL bodů – aktivních je jen několik
 grinchSpawnPoints: []                # prázdné = použijí se spawnPoints
 
 # Nepovinné (jinak platí výchozí hodnoty z config.yml -> game):
+# maxGiftsOnMap: 6                   # základní počet dárků na mapě (velká mapa = víc); nejvýš tolik, kolik je míst v giftsSpawn
 # activeDeliveryPoints: 2            # kolik bodů je aktivních najednou
 # deliveryRotateSeconds: 30          # po kolika s se přelosují (0 = nikdy)
 # moveAfterDelivery: true            # po doručení se bod přesune jinam

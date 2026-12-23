@@ -20,6 +20,7 @@ data class MapDefinition(
     val deliveryPoints: List<Position>,
     val grinchSpawnPoints: List<Position>,
     val activeDeliveryPoints: Int,
+    val maxGiftsOnMap: Int,
     val deliveryRotateSeconds: Int,
     val moveAfterDelivery: Boolean,
     val time: Long,

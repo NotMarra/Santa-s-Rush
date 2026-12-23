@@ -30,7 +30,7 @@ game:
   gameDuration: 300        # délka hry v s
   endingSeconds: 15
   maxCarry: 2              # max dárků najednou
-  maxGiftsOnMap: 6
+  maxGiftsOnMap: 6         # základní počet dárků na mapě (každá mapa to může přepsat v map.yml)
   giftRespawnSeconds: 6
   # Škálování dárků podle počtu hráčů. maxGiftsOnMap a giftRespawnSeconds platí pro giftScalingBasePlayers hráčů,
   # každý další hráč přidá giftsPerExtraPlayer dárků (strop maxGiftsCap) a dárky se doplňují rychleji (min giftRespawnMinSeconds).

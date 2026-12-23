@@ -17,6 +17,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockFadeEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.CreatureSpawnEvent
 import org.bukkit.event.hanging.HangingBreakByEntityEvent
@@ -78,6 +79,10 @@ class GameListener(private val plugin: SantaRush) : Listener {
 
     @EventHandler
     fun onPickup(e: EntityPickupItemEvent) { if (e.entity is Player) e.isCancelled = true }
+
+    // led, sníh a podobné bloky se v mapě nesmí roztápět
+    @EventHandler
+    fun onBlockFade(e: BlockFadeEvent) { e.isCancelled = true }
 
     // armor standy a rámečky v mapě se nesmí rozbít, otočit ani okrást (ani sněhovou koulí)
     @EventHandler
